@@ -22,6 +22,16 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character =>
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[character]));
 
+function setFieldFeedback(input, message) {
+    const feedback = document.getElementById(`${input.id}Feedback`);
+    const group = input.closest(".form-group, .profile-field-row, .login-message-field");
+    feedback.textContent = message;
+    feedback.classList.toggle("is-error", Boolean(message));
+    group?.classList.toggle("field-invalid", Boolean(message));
+    if (message) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+}
+
 function addPasswordVisibilityToggle(input) {
     const wrapper = input.closest(".input-wrapper") || input.parentElement;
     if (!wrapper || wrapper.querySelector(".password-visibility-toggle")) return;
@@ -59,7 +69,10 @@ function hideResetEmailField() {
     const field = document.getElementById("resetEmailField");
     const input = document.getElementById("resetEmail");
     if (field) field.style.display = "none";
-    if (input) input.required = false;
+    if (input) {
+        input.required = false;
+        setFieldFeedback(input, "");
+    }
 }
 
 function showMessage(message, title = "Notice") {
@@ -280,12 +293,80 @@ if (document.body.classList.contains("login-page")) {
     const regProgramLabel = document.getElementById("regProgramLabel");
     const regProgramInput = document.getElementById("regProgram");
     const regYearLevelSelect = document.getElementById("regYearLevel");
+    const regFullNameInput = document.getElementById("regFullname");
+    const regEmailInput = document.getElementById("regEmail");
+    const regPasswordInput = document.getElementById("regPassword");
+    const regRepeatPasswordInput = document.getElementById("regRepeatPassword");
+    const registrationTouchedFields = new WeakSet();
+
+    function setRegistrationFeedback(input, message = "") {
+        const feedback = document.getElementById(`${input.id}Feedback`);
+        const group = input.closest(".login-form-group");
+        const isInvalid = Boolean(message);
+        const neutralMessage = input === regUsernameInput
+            ? regRoleSelect.value === "Student"
+                ? "Student ID must be exactly 8 digits."
+                : "Username must be 8-15 letters or numbers."
+            : input === regPasswordInput
+                ? "Use at least 8 characters."
+                : "";
+        feedback.textContent = message || neutralMessage;
+        feedback.classList.toggle("is-error", isInvalid);
+        group.classList.toggle("field-invalid", isInvalid);
+        if (isInvalid) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+    }
+
+    function getRegistrationFieldError(input) {
+        const value = input.value.trim();
+        if (input === regRoleSelect) {
+            return value ? "" : "Choose your role.";
+        }
+        if (input === regUsernameInput) {
+            if (!value) {
+                return regRoleSelect.value === "Student"
+                    ? "Student ID must be exactly 8 digits."
+                    : "Username must be 8-15 letters or numbers.";
+            }
+            if (value.toLowerCase() === "admin") return "This username is reserved.";
+            if (regRoleSelect.value === "Student") {
+                return /^\d{8}$/.test(value) ? "" : "Student ID must be exactly 8 digits.";
+            }
+            return /^[a-zA-Z0-9]{8,15}$/.test(value) ? "" : "Use 8-15 letters or numbers.";
+        }
+        if (input === regFullNameInput) return value ? "" : "Enter your full name.";
+        if (input === regEmailInput) {
+            if (!value) return "Enter your email address.";
+            return input.validity.typeMismatch ? "Enter a valid email address." : "";
+        }
+        if (input === regProgramInput) return value ? "" : "Enter your program or designation.";
+        if (input === regYearLevelSelect) {
+            return regRoleSelect.value === "Student" && value === "N/A"
+                ? "Choose your year level."
+                : "";
+        }
+        if (input === regPasswordInput) {
+            if (!input.value) return "Enter a password.";
+            return input.value.length >= 8 ? "" : "Password must be at least 8 characters.";
+        }
+        if (input === regRepeatPasswordInput) {
+            if (!input.value) return "Repeat your password.";
+            return input.value === regPasswordInput.value ? "" : "Passwords do not match.";
+        }
+        return "";
+    }
+
+    function validateRegistrationField(input, force = false) {
+        const error = getRegistrationFieldError(input);
+        if (force || registrationTouchedFields.has(input)) setRegistrationFeedback(input, error);
+        return !error;
+    }
 
     function updateRoleBasedFields() {
         const isStudent = regRoleSelect.value === "Student";
         regUsernameLabel.textContent = isStudent
-            ? "Student ID (Exactly 8 digits)"
-            : "Username (3-15 alphanumeric characters)";
+            ? "Student ID"
+            : "Username";
         regUsernameInput.placeholder = isStudent ? "e.g. 20261234" : "e.g. SirChan26";
         regUsernameInput.maxLength = isStudent ? 8 : 15;
         regUsernameInput.inputMode = isStudent ? "numeric" : "text";
@@ -295,10 +376,74 @@ if (document.body.classList.contains("login-page")) {
             ? (regYearLevelSelect.value === "N/A" ? "1st yr" : regYearLevelSelect.value)
             : "N/A";
         regUsernameInput.value = "";
+        registrationTouchedFields.delete(regUsernameInput);
+        setRegistrationFeedback(regUsernameInput);
     }
 
     regRoleSelect.addEventListener("change", updateRoleBasedFields);
     updateRoleBasedFields();
+
+    const registrationFields = [
+        regRoleSelect,
+        regUsernameInput,
+        regFullNameInput,
+        regEmailInput,
+        regProgramInput,
+        regYearLevelSelect,
+        regPasswordInput,
+        regRepeatPasswordInput
+    ];
+    registrationFields.forEach(input => {
+        const eventName = input.tagName === "SELECT" ? "change" : "input";
+        input.addEventListener(eventName, () => {
+            registrationTouchedFields.add(input);
+            validateRegistrationField(input);
+            if (input === regPasswordInput && registrationTouchedFields.has(regRepeatPasswordInput)) {
+                validateRegistrationField(regRepeatPasswordInput);
+            }
+        });
+        input.addEventListener("blur", () => {
+            registrationTouchedFields.add(input);
+            validateRegistrationField(input);
+        });
+    });
+
+    const loginIdentifierInput = document.getElementById("username");
+    const loginPasswordInput = document.getElementById("password");
+    function validateLoginField(input, showMissingError = false) {
+        const hasValue = input === loginPasswordInput ? Boolean(input.value) : Boolean(input.value.trim());
+        const message = !hasValue && showMissingError
+            ? input === loginIdentifierInput
+                ? "Enter your username or Student ID."
+                : "Enter your password."
+            : "";
+        const feedback = document.getElementById(input.id === "username" ? "loginUsernameFeedback" : "loginPasswordFeedback");
+        const group = input.closest(".login-form-group");
+        feedback.textContent = message;
+        feedback.classList.toggle("is-error", Boolean(message));
+        group.classList.toggle("field-invalid", Boolean(message));
+        if (message) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+        return !message;
+    }
+    [loginIdentifierInput, loginPasswordInput].forEach(input => {
+        input.addEventListener("input", () => {
+            validateLoginField(input);
+        });
+    });
+
+    const resetEmailInput = document.getElementById("resetEmail");
+    function validateResetEmail() {
+        const message = !resetEmailInput.value.trim()
+            ? "Enter your email address."
+            : resetEmailInput.validity.typeMismatch
+                ? "Enter a valid email address."
+                : "";
+        setFieldFeedback(resetEmailInput, message);
+        return !message;
+    }
+    resetEmailInput.addEventListener("input", validateResetEmail);
+    resetEmailInput.addEventListener("blur", validateResetEmail);
 
     const setPasswordModal = document.getElementById("setNewPasswordModal");
     const setPasswordForm = document.getElementById("setNewPasswordForm");
@@ -307,6 +452,31 @@ if (document.body.classList.contains("login-page")) {
     const setPasswordError = document.getElementById("setNewPasswordError");
     const setPasswordSubmit = document.getElementById("setNewPasswordSubmit");
     let recoveryModeActive = false;
+
+    function getRecoveryPasswordError(input) {
+        if (input === newPasswordInput) {
+            if (!input.value) return "Enter a new password.";
+            return input.value.length >= 8 ? "" : "Password must be at least 8 characters.";
+        }
+        if (!input.value) return "Confirm your new password.";
+        return input.value === newPasswordInput.value ? "" : "Passwords do not match.";
+    }
+
+    function validateRecoveryPasswordField(input) {
+        const error = getRecoveryPasswordError(input);
+        setFieldFeedback(input, error);
+        return !error;
+    }
+
+    [newPasswordInput, confirmPasswordInput].forEach(input => {
+        input.addEventListener("input", () => {
+            validateRecoveryPasswordField(input);
+            if (input === newPasswordInput && confirmPasswordInput.value) {
+                validateRecoveryPasswordField(confirmPasswordInput);
+            }
+        });
+        input.addEventListener("blur", () => validateRecoveryPasswordField(input));
+    });
 
     function clearAuthUrl() {
         if (window.location.hash || initialAuthQueryParams.has("code")) {
@@ -326,6 +496,8 @@ if (document.body.classList.contains("login-page")) {
         setPasswordError.textContent = "";
         newPasswordInput.value = "";
         confirmPasswordInput.value = "";
+        setFieldFeedback(newPasswordInput, "");
+        setFieldFeedback(confirmPasswordInput, "");
         newPasswordInput.focus();
     }
 
@@ -361,17 +533,11 @@ if (document.body.classList.contains("login-page")) {
     setPasswordForm?.addEventListener("submit", async event => {
         event.preventDefault();
         const password = newPasswordInput.value;
-        const confirmation = confirmPasswordInput.value;
         setPasswordError.textContent = "";
-
-        if (password.length < 8) {
-            setPasswordError.textContent = "Password must be at least 8 characters.";
-            newPasswordInput.focus();
-            return;
-        }
-        if (password !== confirmation) {
-            setPasswordError.textContent = "Passwords do not match.";
-            confirmPasswordInput.focus();
+        const invalidFields = [newPasswordInput, confirmPasswordInput]
+            .filter(input => !validateRecoveryPasswordField(input));
+        if (invalidFields.length) {
+            invalidFields[0].focus();
             return;
         }
 
@@ -478,12 +644,15 @@ if (document.body.classList.contains("login-page")) {
 
     document.getElementById("loginForm")?.addEventListener("submit", async event => {
         event.preventDefault();
-        const identifier = document.getElementById("username").value.trim();
-        const password = document.getElementById("password").value;
-        if (!identifier || !password) {
-            showMessage("Enter your username or Student ID and password.");
+        const valid = [loginIdentifierInput, loginPasswordInput]
+            .map(input => validateLoginField(input, true));
+        const firstInvalid = [loginIdentifierInput, loginPasswordInput].find((input, index) => !valid[index]);
+        if (firstInvalid) {
+            firstInvalid.focus();
             return;
         }
+        const identifier = loginIdentifierInput.value.trim();
+        const password = loginPasswordInput.value;
         const enteredEmail = identifier.includes("@");
         let email = identifier;
         if (enteredEmail) {
@@ -562,6 +731,11 @@ if (document.body.classList.contains("login-page")) {
 
     document.getElementById("registerForm")?.addEventListener("submit", async event => {
         event.preventDefault();
+        const invalidFields = registrationFields.filter(input => !validateRegistrationField(input, true));
+        if (invalidFields.length) {
+            invalidFields[0].focus();
+            return;
+        }
         const role = document.getElementById("regRole").value;
         const username = document.getElementById("regUsername").value.trim();
         const fullName = document.getElementById("regFullname").value.trim();
@@ -569,28 +743,7 @@ if (document.body.classList.contains("login-page")) {
         const program = document.getElementById("regProgram").value.trim();
         const yearLevel = document.getElementById("regYearLevel").value;
         const password = document.getElementById("regPassword").value;
-        const repeatPassword = document.getElementById("regRepeatPassword")?.value ?? "";
         const profilePicture = regProfilePicInput.files[0] || null;
-        if (password !== repeatPassword) {
-            showMessage("Passwords do not match.");
-            return;
-        }
-        if (role === "Student" && !/^\d{8}$/.test(username)) {
-            showMessage("Student ID must be exactly 8 digits.");
-            return;
-        }
-        if (role !== "Student" && !/^[a-zA-Z0-9]{3,15}$/.test(username)) {
-            showMessage("Faculty and staff usernames must be 3-15 letters or numbers.");
-            return;
-        }
-        if (password.length < 8) {
-            showMessage("Password must be at least 8 characters.", "Invalid password");
-            return;
-        }
-        if (username.toLowerCase() === "admin") {
-            showMessage("This username is reserved.");
-            return;
-        }
         const { data, error } = await supabaseClient.auth.signUp({
             email,
             password,
@@ -631,6 +784,11 @@ if (document.body.classList.contains("login-page")) {
         showMessage(`Account created. Check ${email} for the confirmation link, then return here to log in.${photoUploadMessage}`, "Confirm your email");
         event.target.reset();
         clearRegistrationPhotoPreview();
+        registrationFields.forEach(input => {
+            registrationTouchedFields.delete(input);
+            setRegistrationFeedback(input);
+        });
+        updateRoleBasedFields();
     });
 
     document.getElementById("forgotPasswordLink")?.addEventListener("click", async event => {
@@ -639,16 +797,20 @@ if (document.body.classList.contains("login-page")) {
         document.getElementById("loginMessageTitle").textContent = "Reset your password";
         document.getElementById("loginMessageText").textContent = "Enter the email address associated with your account. We will email you a secure password reset link.";
         const resetEmailField = document.getElementById("resetEmailField");
-        const resetEmail = document.getElementById("resetEmail");
         resetEmailField.style.display = "block";
-        resetEmail.required = true;
-        resetEmail.value = "";
+        resetEmailInput.required = true;
+        resetEmailInput.value = "";
+        setFieldFeedback(resetEmailInput, "");
         document.getElementById("loginMessageCancel").style.display = "";
         document.getElementById("loginMessageSubmit").textContent = "Send Reset Link";
         modal.style.display = "flex";
-        resetEmail.focus();
+        resetEmailInput.focus();
         loginMessageAction = async () => {
-            const email = resetEmail.value.trim();
+            if (!validateResetEmail()) {
+                resetEmailInput.focus();
+                return;
+            }
+            const email = resetEmailInput.value.trim();
             const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
                 redirectTo: `${window.location.origin}/index.html`
             });
@@ -681,6 +843,11 @@ async function loadProfilePage(state) {
     document.getElementById("profileProgram").value = profile.program || "";
     document.getElementById("profileYearLevel").value = profile.year_level || "N/A";
     document.getElementById("profileYearLevel").disabled = profile.role !== "Student";
+    setFieldFeedback(document.getElementById("profileFullName"), "");
+    setFieldFeedback(document.getElementById("profileUsername"), "");
+    setFieldFeedback(document.getElementById("profilePicUpload"), "");
+    setFieldFeedback(document.getElementById("oldPassword"), "");
+    setFieldFeedback(document.getElementById("newPassword"), "");
     document.getElementById("profileProgramLabel").textContent =
         profile.role === "Student" ? "Program" : "Designation";
     const avatarUrl = profile.avatar_path
@@ -688,7 +855,7 @@ async function loadProfilePage(state) {
         : "";
     const avatarMarkup = avatarUrl
         ? `<img src="${escapeHtml(avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
-        : "👤";
+        : `<svg class="avatar-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c.7-3.5 3.1-5.3 7-5.3s6.3 1.8 7 5.3"></path></svg>`;
     document.getElementById("profileAvatarDisplay").innerHTML = avatarMarkup;
     document.getElementById("navAvatarContainer").innerHTML = avatarMarkup;
     document.getElementById("feedUserAvatar").innerHTML = avatarMarkup;
@@ -984,16 +1151,26 @@ async function initDashboard() {
         }
     });
 
+    const profileFullNameInput = document.getElementById("profileFullName");
+    profileFullNameInput?.addEventListener("input", () => {
+        setFieldFeedback(profileFullNameInput, profileFullNameInput.value.trim() ? "" : "Enter your full name.");
+    });
+    profileFullNameInput?.addEventListener("blur", () => {
+        if (!profileFullNameInput.value.trim()) setFieldFeedback(profileFullNameInput, "Enter your full name.");
+    });
+
     document.getElementById("saveGeneralProfileBtn")?.addEventListener("click", async () => {
         const updates = {
-            full_name: document.getElementById("profileFullName").value.trim(),
+            full_name: profileFullNameInput.value.trim(),
             program: document.getElementById("profileProgram").value.trim(),
             year_level: document.getElementById("profileYearLevel").value
         };
         if (!updates.full_name) {
-            showMessage("Enter your full name before saving.", "Profile incomplete");
+            setFieldFeedback(profileFullNameInput, "Enter your full name.");
+            profileFullNameInput.focus();
             return;
         }
+        setFieldFeedback(profileFullNameInput, "");
         const { error } = await supabaseClient.from("profiles").update(updates).eq("id", state.session.user.id);
         if (error) {
             showMessage(error.message, "Profile update failed");
@@ -1004,19 +1181,50 @@ async function initDashboard() {
         showProfileSuccess("Profile updated successfully!");
     });
 
+    const oldPasswordInput = document.getElementById("oldPassword");
+    const newPasswordField = document.getElementById("newPassword");
+    function getChangePasswordFieldError(input) {
+        if (input === oldPasswordInput) return input.value ? "" : "Enter your current password.";
+        if (!input.value) return "Enter a new password.";
+        return input.value.length >= 8 ? "" : "Password must be at least 8 characters.";
+    }
+    function validateChangePasswordField(input) {
+        const error = getChangePasswordFieldError(input);
+        setFieldFeedback(input, error);
+        return !error;
+    }
+    [oldPasswordInput, newPasswordField].forEach(input => {
+        input.addEventListener("input", () => validateChangePasswordField(input));
+        input.addEventListener("blur", () => validateChangePasswordField(input));
+    });
+
     document.getElementById("changePasswordForm")?.addEventListener("submit", async event => {
         event.preventDefault();
-        const oldPassword = document.getElementById("oldPassword").value;
-        const newPassword = document.getElementById("newPassword").value;
+        const invalidFields = [oldPasswordInput, newPasswordField]
+            .filter(input => !validateChangePasswordField(input));
+        if (invalidFields.length) {
+            invalidFields[0].focus();
+            return;
+        }
+        const oldPassword = oldPasswordInput.value;
+        const newPassword = newPasswordField.value;
         const email = state.session.user.email;
         const verification = await supabaseClient.auth.signInWithPassword({ email, password: oldPassword });
         if (verification.error) {
-            showMessage("Current password incorrect.");
+            setFieldFeedback(oldPasswordInput, "Current password is incorrect.");
+            oldPasswordInput.focus();
             return;
         }
         const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
-        showMessage(error ? error.message : "Password updated successfully!", error ? "Error" : "Success");
-        if (!error) event.target.reset();
+        if (error) {
+            setFieldFeedback(newPasswordField, error.message);
+            newPasswordField.focus();
+            return;
+        }
+        showMessage("Password updated successfully!", "Success");
+        event.target.reset();
+        setFieldFeedback(oldPasswordInput, "");
+        setFieldFeedback(newPasswordField, "");
     });
 
     document.getElementById("deleteAccountBtn")?.addEventListener("click", async event => {
@@ -1072,21 +1280,36 @@ async function initDashboard() {
         window.location.assign(destination.href);
     });
 
-    document.getElementById("requestUsernameBtn")?.addEventListener("click", async () => {
-        const requested = document.getElementById("profileUsername").value.trim();
-        if (!requested || requested.toLowerCase() === state.profile.username.toLowerCase()) {
-            showMessage("Enter a new valid username.");
-            return;
-        }
-        const validUsername = state.profile.role === "Student"
-            ? /^\d{8}$/.test(requested)
-            : /^[a-zA-Z0-9]{3,15}$/.test(requested);
-        if (!validUsername) {
-            showMessage(state.profile.role === "Student"
+    const profileUsernameInput = document.getElementById("profileUsername");
+    function getProfileUsernameError() {
+        const requested = profileUsernameInput.value.trim();
+        if (!requested) {
+            return state.profile.role === "Student"
                 ? "Student ID must be exactly 8 digits."
-                : "Faculty and staff usernames must be 3-15 letters or numbers.", "Invalid username");
+                : "Username must be 8-15 letters or numbers.";
+        }
+        if (requested.toLowerCase() === "admin") return "This username is reserved.";
+        if (requested.toLowerCase() === state.profile.username.toLowerCase()) {
+            return "Enter a username different from your current one.";
+        }
+        return state.profile.role === "Student"
+            ? /^\d{8}$/.test(requested) ? "" : "Student ID must be exactly 8 digits."
+            : /^[a-zA-Z0-9]{8,15}$/.test(requested) ? "" : "Username must be 8-15 letters or numbers.";
+    }
+    function validateProfileUsername() {
+        const error = getProfileUsernameError();
+        setFieldFeedback(profileUsernameInput, error);
+        return !error;
+    }
+    profileUsernameInput?.addEventListener("input", validateProfileUsername);
+    profileUsernameInput?.addEventListener("blur", validateProfileUsername);
+
+    document.getElementById("requestUsernameBtn")?.addEventListener("click", async () => {
+        if (!validateProfileUsername()) {
+            profileUsernameInput.focus();
             return;
         }
+        const requested = profileUsernameInput.value.trim();
         const { error } = await supabaseClient.from("username_change_requests").insert({
             user_id: state.session.user.id,
             current_username: state.profile.username,
@@ -1096,7 +1319,8 @@ async function initDashboard() {
             showMessage(error.message, "Unable to submit username request");
             return;
         }
-        document.getElementById("profileUsername").value = state.profile.username;
+        profileUsernameInput.value = state.profile.username;
+        setFieldFeedback(profileUsernameInput, "");
         captureProfileBaseline();
         showMessage("Username change request submitted.");
     });
@@ -1106,10 +1330,11 @@ async function initDashboard() {
         if (!file) return;
         const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
         if (!allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024) {
-            showMessage("Choose a JPG, PNG, WebP, or GIF image smaller than 5 MB.", "Invalid profile picture");
             event.target.value = "";
+            setFieldFeedback(event.target, "Choose a JPG, PNG, WebP, or GIF image smaller than 5 MB.");
             return;
         }
+        setFieldFeedback(event.target, "");
         const path = `${state.session.user.id}/avatar-${Date.now()}.${file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1]}`;
         const { error: uploadError } = await supabaseClient.storage.from("avatars").upload(path, file);
         if (uploadError) {
@@ -1185,11 +1410,30 @@ async function initDashboard() {
     const currentPostPhotoPreview = document.getElementById("currentPostPhotoPreview");
     const postPhotoPreviewImage = document.getElementById("postPhotoPreviewImage");
     const itemPhotoInput = document.getElementById("itemPhoto");
+    const itemTypeInput = document.getElementById("itemType");
+    const itemNameInput = document.getElementById("itemName");
     const removePostPhotoButton = document.getElementById("removePostPhotoButton");
     let editingPostId = null;
     let editingPhotoRecords = [];
     let removeExistingPostPhoto = false;
     let selectedPostPhotoPreviewUrl = "";
+
+    function getPostFieldError(input) {
+        return input === itemTypeInput
+            ? input.value ? "" : "Choose Lost or Found."
+            : input.value.trim() ? "" : "Enter an item name.";
+    }
+
+    function validatePostField(input) {
+        const error = getPostFieldError(input);
+        setFieldFeedback(input, error);
+        return !error;
+    }
+
+    itemTypeInput.addEventListener("change", () => validatePostField(itemTypeInput));
+    itemTypeInput.addEventListener("blur", () => validatePostField(itemTypeInput));
+    itemNameInput.addEventListener("input", () => validatePostField(itemNameInput));
+    itemNameInput.addEventListener("blur", () => validatePostField(itemNameInput));
 
     function showPostPhotoPreview(url, isObjectUrl = false) {
         if (selectedPostPhotoPreviewUrl) URL.revokeObjectURL(selectedPostPhotoPreviewUrl);
@@ -1215,6 +1459,9 @@ async function initDashboard() {
         editingPhotoRecords = [];
         removeExistingPostPhoto = false;
         clearPostPhotoPreview();
+        setFieldFeedback(itemTypeInput, "");
+        setFieldFeedback(itemNameInput, "");
+        setFieldFeedback(itemPhotoInput, "");
         postModalTitle.textContent = "Create Lost / Found Post";
         publishPostButtonText.textContent = "Publish Post";
         editPostDisclaimer.hidden = true;
@@ -1254,13 +1501,17 @@ async function initDashboard() {
 
     itemPhotoInput?.addEventListener("change", () => {
         const file = itemPhotoInput.files[0];
-        if (!file) return;
+        if (!file) {
+            setFieldFeedback(itemPhotoInput, "");
+            return;
+        }
         const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
         if (!allowedTypes.includes(file.type) || file.size > 10 * 1024 * 1024) {
             itemPhotoInput.value = "";
-            showMessage("Choose a JPG, PNG, WebP, or GIF image smaller than 10 MB.", "Invalid post photo");
+            setFieldFeedback(itemPhotoInput, "Choose a JPG, PNG, WebP, or GIF image smaller than 10 MB.");
             return;
         }
+        setFieldFeedback(itemPhotoInput, "");
         removeExistingPostPhoto = editingPhotoRecords.length > 0;
         showPostPhotoPreview(URL.createObjectURL(file), true);
     });
@@ -1268,17 +1519,19 @@ async function initDashboard() {
     removePostPhotoButton?.addEventListener("click", () => {
         if (itemPhotoInput.files.length) itemPhotoInput.value = "";
         if (editingPhotoRecords.length) removeExistingPostPhoto = true;
+        setFieldFeedback(itemPhotoInput, "");
         clearPostPhotoPreview();
     });
 
     itemForm?.addEventListener("submit", async event => {
         event.preventDefault();
-        const postType = document.getElementById("itemType").value;
-        const name = document.getElementById("itemName").value.trim();
-        if (!postType || !name) {
-            showMessage("Select a post type and enter an item name.");
+        const invalidFields = [itemTypeInput, itemNameInput].filter(input => !validatePostField(input));
+        if (invalidFields.length) {
+            invalidFields[0].focus();
             return;
         }
+        const postType = itemTypeInput.value;
+        const name = itemNameInput.value.trim();
         const postValues = {
             post_type: postType,
             name,

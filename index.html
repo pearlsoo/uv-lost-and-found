@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>UV Lost & Found</title>
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -40,15 +41,16 @@
             </div>
 
             <!-- LOGIN FORM -->
-            <form id="loginForm">
+            <form id="loginForm" novalidate>
 
                 <!-- USERNAME -->
                 <div class="login-form-group">
                     <label for="username">Username / Student ID</label>
                     <div class="input-wrapper">
                        
-                        <input type="text" id="username" placeholder="Enter your username or Student ID" autocomplete="username" required>
+                        <input type="text" id="username" autocomplete="username" aria-describedby="loginUsernameFeedback" required>
                     </div>
+                    <p id="loginUsernameFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <!-- PASSWORD -->
@@ -56,8 +58,9 @@
                     <label for="password">Password</label>
                     <div class="input-wrapper">
                         
-                        <input type="password" id="password" placeholder="Enter your password" required>
+                        <input type="password" id="password" aria-describedby="loginPasswordFeedback" required>
                     </div>
+                    <p id="loginPasswordFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <!-- FORGOT PASSWORD LINK -->
@@ -100,24 +103,26 @@
             </div>
 
             <!-- REGISTER FORM -->
-            <form id="registerForm">
+            <form id="registerForm" novalidate>
 
                 <!-- ROLE SELECTION -->
                 <div class="login-form-group">
                     <label for="regRole">Role Type</label>
-                    <select id="regRole" required style="width: 100%; height: 48px; padding: 0 15px; border-radius: 13px; border: 1px solid #dbe5de; background: #f8faf7; color: #173b29; font-family: Verdana, sans-serif; font-size: 13px;">
+                    <select id="regRole" aria-describedby="regRoleFeedback" required style="width: 100%; height: 48px; padding: 0 15px; border-radius: 13px; border: 1px solid #dbe5de; background: #f8faf7; color: #173b29; font-family: Verdana, sans-serif; font-size: 13px;">
                         <option value="Student">Student</option>
                         <option value="Faculty">Faculty</option>
                         <option value="Staff">Staff</option>
                     </select>
+                    <p id="regRoleFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <!-- USERNAME / STUDENT ID -->
                 <div class="login-form-group">
-                    <label for="regUsername" id="usernameLabel">Student ID (Exactly 8 digits)</label>
+                    <label for="regUsername" id="usernameLabel">Student ID</label>
                     <div class="input-wrapper">
-                        <input type="text" id="regUsername" placeholder="e.g. 20261234" required>
+                        <input type="text" id="regUsername" placeholder="e.g. 20261234" aria-describedby="regUsernameFeedback" required>
                     </div>
+                    <p id="regUsernameFeedback" class="field-feedback" aria-live="polite">Student ID must be exactly 8 digits.</p>
                 </div>
 
                 <!-- FULL NAME -->
@@ -125,16 +130,18 @@
                     <label for="regFullname">Full Name</label>
                     <div class="input-wrapper">
                         
-                        <input type="text" id="regFullname" placeholder="Enter your full name" required>
+                        <input type="text" id="regFullname" placeholder="Enter your full name" aria-describedby="regFullnameFeedback" required>
                     </div>
+                    <p id="regFullnameFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <!-- EMAIL -->
                 <div class="login-form-group">
                     <label for="regEmail">Email Address</label>
                     <div class="input-wrapper">
-                        <input type="email" id="regEmail" placeholder="Enter your email address" required>
+                        <input type="email" id="regEmail" placeholder="Enter your email address" aria-describedby="regEmailFeedback" required>
                     </div>
+                    <p id="regEmailFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <!-- PROGRAM / DESIGNATION -->
@@ -142,14 +149,15 @@
                     <label for="regProgram" id="regProgramLabel">Program</label>
                     <div class="input-wrapper">
                         
-                        <input type="text" id="regProgram" placeholder="e.g. BSIT" required>
+                        <input type="text" id="regProgram" placeholder="e.g. BSIT" aria-describedby="regProgramFeedback" required>
                     </div>
+                    <p id="regProgramFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <!-- YEAR LEVEL -->
                 <div class="login-form-group">
                     <label for="regYearLevel">Year Level</label>
-                    <select id="regYearLevel" required style="width: 100%; height: 48px; padding: 0 15px; border-radius: 13px; border: 1px solid #dbe5de; background: #f8faf7; color: #173b29; font-family: Verdana, sans-serif; font-size: 13px;">
+                    <select id="regYearLevel" aria-describedby="regYearLevelFeedback" required style="width: 100%; height: 48px; padding: 0 15px; border-radius: 13px; border: 1px solid #dbe5de; background: #f8faf7; color: #173b29; font-family: Verdana, sans-serif; font-size: 13px;">
                         <option value="1st yr">1st yr</option>
                         <option value="2nd yr">2nd yr</option>
                         <option value="3rd yr">3rd yr</option>
@@ -157,6 +165,7 @@
                         <option value="5th yr">5th yr</option>
                         <option value="N/A">N/A (Staff/Faculty)</option>
                     </select>
+                    <p id="regYearLevelFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <!-- PROFILE PICTURE -->
@@ -193,15 +202,17 @@
                 <div class="login-form-group">
                     <label for="regPassword">Password</label>
                     <div class="input-wrapper">
-                        <input type="password" id="regPassword" placeholder="Create a password" required>
+                        <input type="password" id="regPassword" placeholder="Create a password" aria-describedby="regPasswordFeedback" required>
                     </div>
+                    <p id="regPasswordFeedback" class="field-feedback" aria-live="polite">Use at least 8 characters.</p>
                 </div>
 
                 <div class="login-form-group">
                     <label for="regRepeatPassword">Repeat Password</label>
                     <div class="input-wrapper">
-                        <input type="password" id="regRepeatPassword" placeholder="Repeat your password" required>
+                        <input type="password" id="regRepeatPassword" placeholder="Repeat your password" aria-describedby="regRepeatPasswordFeedback" required>
                     </div>
+                    <p id="regRepeatPasswordFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <!-- REGISTER BUTTON -->
@@ -240,10 +251,11 @@
         <section class="action-confirmation-dialog">
             <h2 id="loginMessageTitle">Message</h2>
             <p id="loginMessageText"></p>
-            <form id="loginMessageForm">
+            <form id="loginMessageForm" novalidate>
                 <div id="resetEmailField" class="login-message-field" style="display:none;">
                     <label for="resetEmail">Email address</label>
-                    <input type="email" id="resetEmail" autocomplete="email">
+                    <input type="email" id="resetEmail" autocomplete="email" aria-describedby="resetEmailFeedback">
+                    <p id="resetEmailFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
                 <div class="action-confirmation-buttons">
                     <button type="button" id="loginMessageCancel" class="action-confirmation-cancel">Cancel</button>
@@ -261,11 +273,17 @@
             <form id="setNewPasswordForm" novalidate>
                 <div class="login-message-field">
                     <label for="newRecoveryPassword">New Password</label>
-                    <input type="password" id="newRecoveryPassword" autocomplete="new-password" minlength="8" required>
+                    <div class="input-wrapper">
+                        <input type="password" id="newRecoveryPassword" autocomplete="new-password" aria-describedby="newRecoveryPasswordFeedback" minlength="8" required>
+                    </div>
+                    <p id="newRecoveryPasswordFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
                 <div class="login-message-field">
                     <label for="confirmRecoveryPassword">Confirm New Password</label>
-                    <input type="password" id="confirmRecoveryPassword" autocomplete="new-password" minlength="8" required>
+                    <div class="input-wrapper">
+                        <input type="password" id="confirmRecoveryPassword" autocomplete="new-password" aria-describedby="confirmRecoveryPasswordFeedback" minlength="8" required>
+                    </div>
+                    <p id="confirmRecoveryPasswordFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
                 <p id="setNewPasswordError" class="recovery-error" aria-live="polite"></p>
                 <div class="action-confirmation-buttons">

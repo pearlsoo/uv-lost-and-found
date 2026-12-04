@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - UV Lost and Found</title>
+    <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -41,7 +42,12 @@
             </button>
 
             <button id="logoutButton" class="logout-button">
-                <span>↪</span> Log Out
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 17l5-5-5-5"></path>
+                    <path d="M15 12H3"></path>
+                    <path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"></path>
+                </svg>
+                Log Out
             </button>
         </div>
     </header>
@@ -62,7 +68,12 @@
                 <div class="profile-group-box">
                     <div class="profile-avatar-wrapper">
                         <div class="profile-avatar-control">
-                            <div id="profileAvatarDisplay" class="profile-avatar-circle">👤</div>
+                            <div id="profileAvatarDisplay" class="profile-avatar-circle">
+                                <svg class="avatar-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="8" r="3.5"></circle>
+                                    <path d="M5 20c.7-3.5 3.1-5.3 7-5.3s6.3 1.8 7 5.3"></path>
+                                </svg>
+                            </div>
                             <button type="button" id="profilePictureMenuButton" class="profile-picture-menu-button" aria-label="Profile picture options" aria-haspopup="menu" aria-expanded="false" aria-controls="profilePictureMenu">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M14 5h-4l-2 3H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-3z"></path>
@@ -74,21 +85,24 @@
                                 <button type="button" id="deleteProfilePictureOption" role="menuitem">Delete profile picture</button>
                             </div>
                         </div>
-                        <input type="file" id="profilePicUpload" accept="image/*" style="display: none;">
+                        <input type="file" id="profilePicUpload" accept="image/*" aria-describedby="profilePicUploadFeedback" style="display: none;">
+                        <p id="profilePicUploadFeedback" class="field-feedback" aria-live="polite"></p>
                     </div>
 
                     <div class="profile-field-row">
                         <label>Full Name</label>
                         <div class="profile-edit-line">
-                            <input type="text" id="profileFullName" class="profile-input-field" required>
+                            <input type="text" id="profileFullName" class="profile-input-field" aria-describedby="profileFullNameFeedback" required>
                         </div>
+                        <p id="profileFullNameFeedback" class="field-feedback" aria-live="polite"></p>
                     </div>
 
                     <div class="profile-field-row">
                         <label>Username / Student ID</label>
                         <div class="profile-edit-line">
-                            <input type="text" id="profileUsername" class="profile-input-field">
+                            <input type="text" id="profileUsername" class="profile-input-field" aria-describedby="profileUsernameFeedback">
                         </div>
+                        <p id="profileUsernameFeedback" class="field-feedback" aria-live="polite"></p>
                         <p class="profile-disclaimer">Changes to username require admin approval.</p>
                         <button type="button" id="requestUsernameBtn" class="primary-button profile-inline-btn">Request Username Change</button>
                     </div>
@@ -115,18 +129,20 @@
 
                 <div class="profile-group-box" style="margin-top: 25px;">
                     <h3>Change Password</h3>
-                    <form id="changePasswordForm" style="margin-top: 15px;">
+                    <form id="changePasswordForm" style="margin-top: 15px;" novalidate>
                         <div class="form-group" style="margin-bottom: 12px;">
                             <label>Current Password</label>
                             <div class="input-wrapper">
-                                <input type="password" id="oldPassword" required class="profile-input-field">
+                                <input type="password" id="oldPassword" aria-describedby="oldPasswordFeedback" required class="profile-input-field">
                             </div>
+                            <p id="oldPasswordFeedback" class="field-feedback" aria-live="polite"></p>
                         </div>
                         <div class="form-group" style="margin-bottom: 15px;">
                             <label>New Password</label>
                             <div class="input-wrapper">
-                                <input type="password" id="newPassword" required class="profile-input-field">
+                                <input type="password" id="newPassword" aria-describedby="newPasswordFeedback" minlength="8" required class="profile-input-field">
                             </div>
+                            <p id="newPasswordFeedback" class="field-feedback" aria-live="polite"></p>
                         </div>
                         <button type="submit" class="primary-button">Update Password</button>
                     </form>
@@ -156,7 +172,12 @@
 
             <!-- TOP POSTING BAR TRIGGER -->
             <div class="feed-post-trigger-bar" id="openPostModalBtn">
-                <div id="feedUserAvatar" class="feed-trigger-avatar">👤</div>
+                <div id="feedUserAvatar" class="feed-trigger-avatar">
+                    <svg class="avatar-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="8" r="3.5"></circle>
+                        <path d="M5 20c.7-3.5 3.1-5.3 7-5.3s6.3 1.8 7 5.3"></path>
+                    </svg>
+                </div>
                 <div class="feed-trigger-input">Post an Item... What did you lose or find?</div>
             </div>
 
@@ -217,19 +238,21 @@
                 <button type="button" id="closePostModalBtn" class="modal-close-btn">&times;</button>
             </div>
 
-            <form id="itemForm">
+            <form id="itemForm" novalidate>
                 <div class="form-row">
                     <div class="form-group">
                         <label for="itemType">Post Type</label>
-                        <select id="itemType">
+                        <select id="itemType" aria-describedby="itemTypeFeedback">
                             <option value="">       </option>
                             <option value="Lost">Lost Item</option>
                             <option value="Found">Found Item</option>
                         </select>
+                        <p id="itemTypeFeedback" class="field-feedback" aria-live="polite"></p>
                     </div>
                     <div class="form-group">
                         <label for="itemName">Item Name</label>
-                        <input type="text" id="itemName" placeholder="Example: Black Wallet">
+                        <input type="text" id="itemName" placeholder="Example: Black Wallet" aria-describedby="itemNameFeedback">
+                        <p id="itemNameFeedback" class="field-feedback" aria-live="polite"></p>
                     </div>
                 </div>
 
@@ -252,7 +275,7 @@
                 <div class="form-group">
                     <span class="form-field-label">Attach a Photo (Optional)</span>
                     <label id="postPhotoUploadCard" class="post-photo-upload" for="itemPhoto">
-                        <input type="file" id="itemPhoto" accept="image/*">
+                        <input type="file" id="itemPhoto" accept="image/*" aria-describedby="itemPhotoFeedback">
                         <svg class="post-photo-upload-icon" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <rect x="3" y="3" width="18" height="18" rx="3"></rect>
                             <circle cx="8.5" cy="8.5" r="1.5"></circle>
@@ -271,6 +294,7 @@
                             </svg>
                         </button>
                     </div>
+                    <p id="itemPhotoFeedback" class="field-feedback" aria-live="polite"></p>
                 </div>
 
                 <button type="submit" id="publishPostButton" class="primary-button" style="margin-top: 10px;">
