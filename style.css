@@ -641,6 +641,20 @@ body {
     border-bottom: 1px solid #edf1ee;
 }
 
+.notification-entry-unread {
+    background: #f0faf3;
+}
+
+.notification-entry-unread .notification-entry-content p {
+    color: #173b29;
+    font-weight: bold;
+}
+
+.notification-entry-unread .notification-entry-icon {
+    background: #d9f3e1;
+    color: #0a6038;
+}
+
 .notification-entry[role="button"] {
     cursor: pointer;
 }
@@ -1793,6 +1807,23 @@ body {
     overflow: hidden;
 }
 
+.feed-author-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.item-author-details {
+    min-width: 0;
+}
+
+.item-author-details h4 {
+    margin: 0 0 3px;
+    color: #173b29;
+    font-size: 13px;
+    font-weight: bold;
+}
+
 .status-badge {
     padding: 5px 12px;
     border-radius: 14px;
@@ -1801,7 +1832,28 @@ body {
     transition: transform 0.15s ease;
 }
 
-.status-badge:hover {
+.status-badge-button {
+    appearance: none;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.status-badge-button:focus-visible {
+    outline: 2px solid #65e996;
+    outline-offset: 2px;
+}
+
+.status-badge-button.badge-active:hover {
+    border-color: #9cdeb2;
+    background: #d3f6df;
+}
+
+.status-badge-button.badge-resolved:hover {
+    border-color: #b6cfc0;
+    background: #e2eee7;
+}
+
+.status-badge-button:hover {
     transform: scale(1.05);
 }
 
@@ -1844,6 +1896,12 @@ body {
     font-weight: bold;
     cursor: pointer;
     transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+.account-deletion-box .delete-button {
+    display: flex;
+    width: fit-content;
+    margin: 12px auto 0;
 }
 
 .account-deletion-box .delete-button:disabled {
@@ -2019,6 +2077,12 @@ body {
     transition: all 0.2s ease;
 }
 
+.icon-action-btn svg {
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+}
+
 .comment-icon-btn {
     width: auto;
     border-radius: 12px;
@@ -2064,6 +2128,15 @@ body {
     background: #ffeded;
     border-color: #d6b2b2;
     color: #923f3f;
+}
+
+.reply-icon-btn {
+    color: #287a50;
+}
+
+.reply-icon-btn:hover {
+    border-color: #bcefd0;
+    background: #e2fbea;
 }
 
 .primary-button {
@@ -2296,8 +2369,17 @@ body {
 .admin-tab-btn.active {
     background: linear-gradient(120deg, #0a3b25 0%, #107247 48%, #1fc46e 100%);
     color: white;
-    border-color: transparent;
+    border: 0;
     box-shadow: 0 8px 20px rgba(18, 133, 74, 0.22);
+}
+
+.admin-tab-btn:focus {
+    outline: none;
+}
+
+.admin-tab-btn:focus-visible {
+    outline: 2px solid #65d991;
+    outline-offset: 3px;
 }
 
 button:focus-visible {
@@ -2367,6 +2449,21 @@ button:focus-visible {
     margin-top: 15px;
     padding-top: 12px;
     border-top: 1px dashed #dbe5de;
+}
+
+.comment-count {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 10px;
+    color: #718077;
+    font-size: 12px;
+}
+
+.comment-count svg {
+    width: 15px;
+    height: 15px;
+    color: #718077;
 }
 
 .comment-item-card {
@@ -2557,6 +2654,10 @@ button:focus-visible {
     margin-top: 8px;
 }
 
+.comment-reply-form[hidden] {
+    display: none;
+}
+
 .comment-reply-form input {
     min-width: 0;
     height: 34px;
@@ -2574,6 +2675,21 @@ button:focus-visible {
     display: flex;
     gap: 8px;
     margin-top: 10px;
+}
+
+.comment-input-box[hidden] {
+    display: none;
+}
+
+.comment-input-box > input {
+    min-width: 0;
+    flex: 1;
+}
+
+.comment-input-box .comment-send-button {
+    width: auto;
+    flex: 0 0 auto;
+    padding: 0 20px;
 }
 
 /* =========================================================
@@ -2658,6 +2774,43 @@ footer span {
     display: flex;
     gap: 10px;
     align-items: center;
+}
+
+.admin-actions .primary-button {
+    width: auto;
+    flex: 1 1 auto;
+}
+
+#usernameRequestsContainer .admin-actions button {
+    min-width: 0;
+    min-height: 42px;
+    border-radius: 12px;
+    font-family: Verdana, sans-serif;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+
+#usernameRequestsContainer .admin-actions .delete-button {
+    appearance: none;
+    min-width: 90px;
+    padding: 0 15px;
+    border: 1px solid #ead1d1;
+    background: #fff5f5;
+    color: #b34f4f;
+}
+
+#usernameRequestsContainer .admin-actions .delete-button:hover {
+    border-color: #d69999;
+    background: #ffe8e8;
+    color: #9e3838;
+    transform: translateY(-1px);
+}
+
+#usernameRequestsContainer .admin-actions button:focus-visible {
+    outline: 2px solid #65e996;
+    outline-offset: 2px;
 }
 
 .dismiss-button:hover {

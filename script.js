@@ -22,6 +22,43 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character =>
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[character]));
 
+const actionIconPaths = {
+    edit: '<path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path>',
+    resolve: '<path d="m5 12 4 4L19 6"></path>',
+    reopen: '<path d="M20 7v5h-5"></path><path d="M20 12a8 8 0 1 1-2.34-5.66L20 9"></path>',
+    delete: '<path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path><path d="M10 11v5M14 11v5"></path>',
+    report: '<path d="M5 21V5"></path><path d="M5 5c5-4 9 4 14 0v10c-5 4-9-4-14 0"></path>',
+    comment: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"></path>',
+    reply: '<path d="m9 17-5-5 5-5"></path><path d="M4 12h10a6 6 0 0 1 6 6"></path>'
+};
+
+function renderActionIcon(name) {
+    return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${actionIconPaths[name]}</svg>`;
+}
+
+function formatTimeAgo(value) {
+    const timestamp = new Date(value).getTime();
+    if (!Number.isFinite(timestamp)) return new Date(value).toLocaleString();
+    const differenceSeconds = Math.round((timestamp - Date.now()) / 1000);
+    if (Math.abs(differenceSeconds) < 60) {
+        return differenceSeconds <= 0 ? "just now" : "in a moment";
+    }
+
+    const units = [
+        ["year", 31536000],
+        ["month", 2592000],
+        ["week", 604800],
+        ["day", 86400],
+        ["hour", 3600],
+        ["minute", 60]
+    ];
+    const [unit, secondsPerUnit] = units.find(([, seconds]) =>
+        Math.abs(differenceSeconds) >= seconds
+    ) || ["second", 1];
+    return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" })
+        .format(Math.round(differenceSeconds / secondsPerUnit), unit);
+}
+
 function setFieldFeedback(input, message) {
     const feedback = document.getElementById(`${input.id}Feedback`);
     const group = input.closest(".form-group, .profile-field-row, .login-message-field");
@@ -76,6 +113,46 @@ function hideResetEmailField() {
     }
 }
 
+function showActionConfirmationMessage(messageText, titleText) {
+    const modal = document.getElementById("actionConfirmationModal");
+    const title = document.getElementById("actionConfirmationTitle");
+    const message = document.getElementById("actionConfirmationMessage");
+    const inputField = document.getElementById("actionConfirmationInputField");
+    const cancel = document.getElementById("actionConfirmationCancel");
+    const confirmButton = document.getElementById("actionConfirmationConfirm");
+    if (!modal || !title || !message || !cancel || !confirmButton) {
+        console.error("Unable to display message because the styled dialog is unavailable:", messageText);
+        return;
+    }
+
+    title.textContent = titleText;
+    message.textContent = messageText;
+    if (inputField) inputField.style.display = "none";
+    cancel.style.display = "none";
+    confirmButton.textContent = "OK";
+    modal.style.display = "flex";
+
+    const finish = () => {
+        confirmButton.removeEventListener("click", onConfirm);
+        modal.removeEventListener("click", onBackdrop);
+        document.removeEventListener("keydown", onKeyDown);
+        modal.style.display = "none";
+        cancel.style.display = "";
+        confirmButton.textContent = "Delete";
+    };
+    const onConfirm = () => finish();
+    const onBackdrop = event => {
+        if (event.target === modal) finish();
+    };
+    const onKeyDown = event => {
+        if (event.key === "Escape") finish();
+    };
+    confirmButton.addEventListener("click", onConfirm);
+    modal.addEventListener("click", onBackdrop);
+    document.addEventListener("keydown", onKeyDown);
+    confirmButton.focus();
+}
+
 function showMessage(message, title = "Notice") {
     const modal = document.getElementById("loginMessageModal");
     const text = document.getElementById("loginMessageText");
@@ -93,7 +170,7 @@ function showMessage(message, title = "Notice") {
         if (submit) submit.textContent = "OK";
         return;
     }
-    alert(message);
+    showActionConfirmationMessage(message, title);
 }
 
 function showMessageWithActionLink(message, title, linkLabel, action) {
@@ -121,7 +198,7 @@ document.getElementById("loginMessageActionLink")?.addEventListener("click", asy
 
 function requestActionConfirmation(titleText, messageText, actionLabel = "Confirm") {
     const modal = document.getElementById("actionConfirmationModal");
-    if (!modal) return Promise.resolve(window.confirm(messageText));
+    if (!modal) throw new Error("The styled confirmation dialog is unavailable.");
     const title = document.getElementById("actionConfirmationTitle");
     const message = document.getElementById("actionConfirmationMessage");
     const inputField = document.getElementById("actionConfirmationInputField");
@@ -163,7 +240,7 @@ function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Sub
     const modal = document.getElementById("actionConfirmationModal");
     const field = document.getElementById("actionConfirmationInputField");
     const input = document.getElementById("actionConfirmationInput");
-    if (!modal || !field || !input) return Promise.resolve(window.prompt(messageText, initialValue));
+    if (!modal || !field || !input) throw new Error("The styled text input dialog is unavailable.");
     const title = document.getElementById("actionConfirmationTitle");
     const message = document.getElementById("actionConfirmationMessage");
     const errorText = document.getElementById("actionConfirmationInputError");
@@ -922,10 +999,23 @@ async function loadProfilePage(state) {
 }
 
 function renderPostComment(comment, comments, currentUserId, postDeleted = false) {
+    const isReply = Boolean(comment.parent_comment_id);
+    const parentComment = isReply
+        ? comments.find(parent => parent.id === comment.parent_comment_id)
+        : null;
     const authorDeleted = Boolean(comment.author?.deleted_at);
     const authorName = authorDeleted
         ? "Deleted account"
         : comment.author?.full_name || comment.author?.username || "User";
+    const parentAuthorName = parentComment?.author?.deleted_at
+        ? "Deleted account"
+        : parentComment?.author?.full_name || parentComment?.author?.username;
+    const avatarUrl = !authorDeleted && comment.author?.avatar_path
+        ? supabaseClient.storage.from("avatars").getPublicUrl(comment.author.avatar_path).data.publicUrl
+        : "";
+    const avatarMarkup = avatarUrl
+        ? `<img class="comment-avatar-image" src="${escapeHtml(avatarUrl)}" alt="">`
+        : `<svg class="avatar-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c.7-3.5 3.1-5.3 7-5.3s6.3 1.8 7 5.3"></path></svg>`;
     const isOwner = !authorDeleted && comment.author_id === currentUserId;
     const replies = comments.filter(reply => reply.parent_comment_id === comment.id);
     const showAllReplies = expandedCommentReplies.has(comment.id);
@@ -934,22 +1024,33 @@ function renderPostComment(comment, comments, currentUserId, postDeleted = false
         ? "This reply was deleted because the account no longer exists."
         : "This comment was deleted because the account no longer exists.";
     return `
-      <article class="comment-item-card" data-comment-id="${escapeHtml(comment.id)}">
-        <div class="comment-content">
-          <strong>${escapeHtml(authorName)}</strong>
-          <p${authorDeleted ? ' class="deleted-content-placeholder"' : ""}>${escapeHtml(authorDeleted ? deletedText : comment.text)}</p>
-          <time>${escapeHtml(new Date(comment.created_at).toLocaleString())}</time>
+      <article class="comment-item-card${isReply ? " comment-reply-card" : ""}" data-comment-id="${escapeHtml(comment.id)}">
+        <div class="comment-thread-item">
+          <div class="comment-author-avatar">${avatarMarkup}</div>
+          <div class="comment-content">
+            <div class="comment-heading">
+              <div class="comment-author-meta">
+                <strong class="comment-author-name">${escapeHtml(authorName)}</strong>
+                <time class="comment-time-label" title="${escapeHtml(new Date(comment.created_at).toLocaleString())}">${escapeHtml(formatTimeAgo(comment.created_at))}</time>
+              </div>
+              ${postDeleted ? "" : `<div class="comment-actions">
+                ${authorDeleted ? "" : isOwner
+                    ? `<button type="button" class="icon-action-btn comment-action-btn edit-icon-btn" data-action="edit-comment" aria-label="Edit comment" title="Edit comment">${renderActionIcon("edit")}</button>
+                       <button type="button" class="icon-action-btn comment-action-btn delete-icon-btn" data-action="delete-comment" aria-label="Delete comment" title="Delete comment">${renderActionIcon("delete")}</button>`
+                    : `<button type="button" class="icon-action-btn comment-action-btn report-icon-btn" data-action="report-comment" aria-label="Report comment" title="Report comment">${renderActionIcon("report")}</button>`}
+                <button type="button" class="icon-action-btn comment-action-btn reply-icon-btn" data-action="reply-comment" aria-label="Reply" title="Reply" aria-expanded="false">${renderActionIcon("reply")}</button>
+              </div>`}
+            </div>
+            ${isReply && parentAuthorName ? `<span class="comment-reply-context">Replying to ${escapeHtml(parentAuthorName)}</span>` : ""}
+            <p class="comment-text${authorDeleted ? " deleted-content-placeholder" : ""}">${escapeHtml(authorDeleted ? deletedText : comment.text)}</p>
+            ${postDeleted ? "" : `<div class="comment-reply-form" data-reply-form hidden>
+              <input type="text" data-reply-input maxlength="5000" placeholder="Write a reply..." class="profile-input-field">
+              <button type="button" class="primary-button" data-action="send-reply">Send</button>
+            </div>`}
+            ${replies.length ? `<div class="comment-replies">${visibleReplies.map(reply => renderPostComment(reply, comments, currentUserId, postDeleted)).join("")}
+              ${replies.length > 3 && !showAllReplies ? `<button type="button" class="comment-replies-toggle" data-action="show-more-replies">View ${replies.length - 3} more replies</button>` : ""}</div>` : ""}
+          </div>
         </div>
-        ${postDeleted ? "" : `<div class="comment-actions">
-          ${authorDeleted ? "" : isOwner ? `<button type="button" data-action="edit-comment">Edit</button><button type="button" data-action="delete-comment">Delete</button>` : `<button type="button" data-action="report-comment">Report</button>`}
-          <button type="button" data-action="reply-comment">Reply</button>
-        </div>
-        <div class="comment-input-box" data-reply-form hidden>
-          <input type="text" data-reply-input maxlength="5000" placeholder="Write a reply..." class="profile-input-field">
-          <button type="button" class="primary-button" data-action="send-reply">Send</button>
-        </div>`}
-        ${replies.length ? `<div class="comment-replies">${visibleReplies.map(reply => renderPostComment(reply, comments, currentUserId, postDeleted)).join("")}
-          ${replies.length > 3 && !showAllReplies ? `<button type="button" class="comment-replies-toggle" data-action="show-more-replies">View ${replies.length - 3} more replies</button>` : ""}</div>` : ""}
       </article>`;
 }
 
@@ -959,7 +1060,7 @@ async function loadPosts(state) {
     const filter = document.querySelector(".filter-pill.active")?.dataset.filter || "ALL";
     let query = supabaseClient
         .from("lost_found_posts")
-        .select("*, owner:profiles(id,username,full_name,avatar_path,deleted_at), comments:post_comments(*,author:profiles(id,username,full_name,deleted_at)), photos:post_photos(*)")
+        .select("*, owner:profiles(id,username,full_name,avatar_path,deleted_at), comments:post_comments(*,author:profiles(id,username,full_name,avatar_path,deleted_at)), photos:post_photos(*)")
         .order("created_at", { ascending: false });
     if (filter !== "ALL") query = query.eq("status", filter);
     const { data: posts, error } = await query;
@@ -982,6 +1083,21 @@ async function loadPosts(state) {
     container.innerHTML = shown.length ? shown.map(post => {
         const ownerId = post.owner_id;
         const ownerDeleted = Boolean(post.owner?.deleted_at);
+        const ownerName = ownerDeleted
+            ? "Deleted account"
+            : post.owner?.full_name || post.owner?.username || "User";
+        const ownerAvatarUrl = !ownerDeleted && post.owner?.avatar_path
+            ? supabaseClient.storage.from("avatars").getPublicUrl(post.owner.avatar_path).data.publicUrl
+            : "";
+        const ownerAvatarMarkup = ownerAvatarUrl
+            ? `<img src="${escapeHtml(ownerAvatarUrl)}" alt="">`
+            : `<svg class="avatar-placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c.7-3.5 3.1-5.3 7-5.3s6.3 1.8 7 5.3"></path></svg>`;
+        const statusClass = ownerDeleted || post.status === "RESOLVED" ? "badge-resolved" : "badge-active";
+        const statusLabel = ownerDeleted ? "Deleted" : post.status;
+        const canToggleStatus = !ownerDeleted && ownerId === state.session.user.id;
+        const statusMarkup = canToggleStatus
+            ? `<button type="button" class="status-badge status-badge-button ${statusClass}" data-action="toggle-post" aria-label="${post.status === "ACTIVE" ? "Resolve post" : "Reopen post"}" title="${post.status === "ACTIVE" ? "Mark as resolved" : "Reopen post"}">${escapeHtml(statusLabel)}</button>`
+            : `<span class="status-badge ${statusClass}">${escapeHtml(statusLabel)}</span>`;
         const photos = (ownerDeleted ? [] : post.photos || [])
             .slice()
             .sort((a, b) => a.sort_order - b.sort_order)
@@ -994,9 +1110,17 @@ async function loadPosts(state) {
         return `
         <article class="item-card" data-post-id="${post.id}">
           <div class="item-card-top-header">
-            <div><h4>${ownerDeleted ? "Deleted account" : escapeHtml(post.owner?.full_name || post.owner?.username)}</h4>
-              <span class="post-date-meta">${escapeHtml(new Date(post.created_at).toLocaleString())}</span></div>
-            <span class="status-badge ${ownerDeleted || post.status === "RESOLVED" ? "badge-resolved" : "badge-active"}">${ownerDeleted ? "Deleted" : post.status}</span>
+            <div class="item-author-area">
+              <div class="feed-author-avatar">${ownerAvatarMarkup}</div>
+              <div class="item-author-details">
+                <h4>${escapeHtml(ownerName)}</h4>
+                <span class="post-date-meta">
+                  ${escapeHtml(new Date(post.created_at).toLocaleString())}
+                  ${post.edit_count > 0 ? `<span class="post-edited-label">Edited</span>` : ""}
+                </span>
+              </div>
+            </div>
+            ${statusMarkup}
           </div>
           ${ownerDeleted
         ? `<p class="deleted-content-placeholder">This post was deleted because the account no longer exists.</p>`
@@ -1010,18 +1134,17 @@ async function loadPosts(state) {
             </button>`).join("")}</div>` : ""}
           ${ownerDeleted ? "" : `<div class="item-card-actions">
             ${ownerId === state.session.user.id ? `
-              ${post.edit_count < 1 ? `<button class="icon-action-btn" data-action="edit-post">Edit</button>` : ""}
-              <button class="icon-action-btn" data-action="toggle-post">${post.status === "ACTIVE" ? "Resolve" : "Reopen"}</button>
-              <button class="icon-action-btn" data-action="delete-post">Delete</button>` :
-              `<button class="icon-action-btn" data-action="report-post">Report</button>`}
+              ${post.edit_count < 1 ? `<button type="button" class="icon-action-btn edit-icon-btn" data-action="edit-post" aria-label="Edit post" title="Edit post">${renderActionIcon("edit")}</button>` : ""}
+              <button type="button" class="icon-action-btn delete-icon-btn" data-action="delete-post" aria-label="Delete post" title="Delete post">${renderActionIcon("delete")}</button>` :
+              `<button type="button" class="icon-action-btn report-icon-btn" data-action="report-post" aria-label="Report post" title="Report post">${renderActionIcon("report")}</button>`}
           </div>`}
           <div class="comments-section-container">
-            <p class="comment-count">${comments.length} ${comments.length === 1 ? "comment" : "comments"}</p>
+            <p class="comment-count">${renderActionIcon("comment")}<span>${comments.length} ${comments.length === 1 ? "comment" : "comments"}</span></p>
             ${visibleComments.map(comment => renderPostComment(comment, comments, state.session.user.id, ownerDeleted)).join("")}
-            ${topLevelComments.length > 5 && !showAllComments ? `<button type="button" class="comment-replies-toggle" data-action="show-more-comments">View ${topLevelComments.length - 5} more comments</button>` : ""}
+            ${topLevelComments.length > 5 && !showAllComments ? `<button type="button" class="comments-more-toggle" data-action="show-more-comments">View ${topLevelComments.length - 5} more comments</button>` : ""}
             ${ownerDeleted ? "" : `<div class="comment-input-box">
               <input type="text" data-comment-input maxlength="5000" placeholder="Write a comment..." class="profile-input-field">
-              <button class="primary-button" data-action="add-comment">Send</button>
+              <button type="button" class="primary-button comment-send-button" data-action="add-comment">Send</button>
             </div>`}
           </div>
         </article>`}).join("") :
@@ -1044,6 +1167,34 @@ async function loadNotifications(state) {
         badge.textContent = data.length;
         badge.style.display = data.length ? "inline-flex" : "none";
     }
+}
+
+function renderNotificationEntries(notifications) {
+    const unreadNotifications = notifications.filter(notification => !notification.read_at);
+    const readNotifications = notifications.filter(notification => Boolean(notification.read_at));
+    const renderNotification = notification =>
+        `<article class="notification-entry${notification.read_at ? "" : " notification-entry-unread"}"
+            data-notification-id="${escapeHtml(notification.id)}"
+            data-post-id="${escapeHtml(notification.post_id || "")}"
+            data-comment-id="${escapeHtml(notification.comment_id || "")}"
+            role="button" tabindex="0">
+           <span class="notification-entry-icon" aria-hidden="true">●</span>
+           <div class="notification-entry-content">
+             <p>${escapeHtml(notification.message)}</p>
+             <time class="notification-entry-date">${escapeHtml(new Date(notification.created_at).toLocaleString())}</time>
+           </div>
+         </article>`;
+
+    if (!unreadNotifications.length && !readNotifications.length) {
+        return `<p class="notifications-empty">You have no notifications yet.</p>`;
+    }
+
+    return `${unreadNotifications.length
+        ? `<div class="notification-unread-divider">Unread</div>${unreadNotifications.map(renderNotification).join("")}`
+        : ""}
+       ${readNotifications.length
+        ? `${unreadNotifications.length ? `<div class="notification-unread-divider">Read</div>` : ""}${readNotifications.map(renderNotification).join("")}`
+        : ""}`;
 }
 
 async function initDashboard() {
@@ -1136,13 +1287,6 @@ async function initDashboard() {
             showDashboardView("home");
         }
     });
-    window.addEventListener("beforeunload", event => {
-        if (profileSection.style.display !== "none" && profileValues() !== profileBaseline) {
-            event.preventDefault();
-            event.returnValue = "";
-        }
-    });
-
     document.getElementById("logoutButton")?.addEventListener("click", logout);
     document.querySelectorAll(".filter-pill").forEach(button => button.addEventListener("click", async () => {
         document.querySelectorAll(".filter-pill").forEach(item => item.classList.remove("active"));
@@ -1700,6 +1844,7 @@ async function initDashboard() {
         if (action === "reply-comment") {
             const form = actionButton.closest(".comment-item-card").querySelector("[data-reply-form]");
             form.hidden = !form.hidden;
+            actionButton.setAttribute("aria-expanded", String(!form.hidden));
             if (!form.hidden) form.querySelector("[data-reply-input]").focus();
             return;
         }
@@ -1862,29 +2007,38 @@ async function initDashboard() {
             showMessage(error.message, "Unable to load notifications");
             return;
         }
-        list.innerHTML = data?.length ? data.map(notification =>
-            `<article class="notification-entry${notification.read_at ? "" : " notification-entry-unread"}"
-                data-notification-id="${escapeHtml(notification.id)}"
-                data-post-id="${escapeHtml(notification.post_id || "")}"
-                data-comment-id="${escapeHtml(notification.comment_id || "")}"
-                ${notification.post_id ? `role="button" tabindex="0"` : ""}>
-               <span class="notification-entry-icon" aria-hidden="true">●</span>
-               <div class="notification-entry-content">
-                 <p>${escapeHtml(notification.message)}</p>
-                 <time class="notification-entry-date">${escapeHtml(new Date(notification.created_at).toLocaleString())}</time>
-               </div>
-             </article>`).join("") :
-            `<p class="notifications-empty">You have no notifications yet.</p>`;
+        list.innerHTML = renderNotificationEntries(data || []);
         modal.style.display = "flex";
-        const { error: readError } = await supabaseClient.from("notifications").update({ read_at: new Date().toISOString() })
-            .eq("recipient_id", state.session.user.id).is("read_at", null);
-        if (readError) showMessage(readError.message, "Unable to mark notifications as read");
-        await loadNotifications(state);
     });
     const notificationsList = document.getElementById("notificationsList");
     notificationsList?.addEventListener("click", async event => {
-        const entry = event.target.closest("[data-notification-id][data-post-id]");
-        if (!entry || !entry.dataset.postId) return;
+        const entry = event.target.closest("[data-notification-id]");
+        if (!entry) return;
+        const notificationId = entry.dataset.notificationId;
+        const postId = entry.dataset.postId;
+        const commentId = entry.dataset.commentId;
+        if (entry.classList.contains("notification-entry-unread")) {
+            const { error: readError } = await supabaseClient.from("notifications")
+                .update({ read_at: new Date().toISOString() })
+                .eq("id", notificationId)
+                .eq("recipient_id", state.session.user.id)
+                .is("read_at", null);
+            if (readError) {
+                showMessage(readError.message, "Unable to mark notification as read");
+                return;
+            }
+            const { data: refreshedNotifications, error: refreshError } = await supabaseClient.from("notifications")
+                .select("*")
+                .eq("recipient_id", state.session.user.id)
+                .order("created_at", { ascending: false });
+            if (refreshError) {
+                showMessage(refreshError.message, "Unable to refresh notifications");
+                return;
+            }
+            notificationsList.innerHTML = renderNotificationEntries(refreshedNotifications);
+            await loadNotifications(state);
+        }
+        if (!postId) return;
         document.getElementById("notificationsModal").style.display = "none";
         const allPostsFilter = document.querySelector('.filter-pill[data-filter="ALL"]');
         if (allPostsFilter) {
@@ -1892,9 +2046,9 @@ async function initDashboard() {
         }
         const feedSearch = document.getElementById("searchInput");
         if (feedSearch) feedSearch.value = "";
-        if (entry.dataset.commentId) {
-            expandedPostComments.add(entry.dataset.postId);
-            let currentCommentId = entry.dataset.commentId;
+        if (commentId) {
+            expandedPostComments.add(postId);
+            let currentCommentId = commentId;
             for (let depth = 0; currentCommentId && depth < 30; depth++) {
                 const { data: comment, error } = await supabaseClient.from("post_comments")
                     .select("parent_comment_id").eq("id", currentCommentId).maybeSingle();
@@ -1911,11 +2065,11 @@ async function initDashboard() {
         showDashboardView("home");
         window.setTimeout(() => {
             const postCard = Array.from(document.querySelectorAll(".item-card[data-post-id]"))
-                .find(card => card.dataset.postId === entry.dataset.postId);
+                .find(card => card.dataset.postId === postId);
             if (!postCard) return;
             postCard.scrollIntoView({ behavior: "auto", block: "center" });
             const comment = Array.from(postCard.querySelectorAll("[data-comment-id]"))
-                .find(row => row.dataset.commentId === entry.dataset.commentId);
+                .find(row => row.dataset.commentId === commentId);
             (comment || postCard).classList.add("notification-target-highlight");
             window.setTimeout(() => (comment || postCard).classList.remove("notification-target-highlight"), 1800);
         }, 0);
@@ -2121,8 +2275,8 @@ async function initAdmin() {
                 <p><strong>Current:</strong> ${escapeHtml(request.current_username)}</p>
                 <p><strong>Requested:</strong> ${escapeHtml(request.requested_username)}</p>
                 <div class="admin-actions">
-                  <button class="primary-button" data-request-action="approve">Approve</button>
-                  <button class="delete-button" data-request-action="deny">Deny</button>
+                  <button type="button" class="primary-button" data-request-action="approve">Approve</button>
+                  <button type="button" class="delete-button" data-request-action="deny">Deny</button>
                 </div>
             </article>`).join("") :
             `<div class="no-items"><p>No pending username change requests.</p></div>`;
@@ -2192,15 +2346,15 @@ async function initAdmin() {
             return reportSort === "oldest" ? dateDifference : -dateDifference;
         });
         container.innerHTML = loadedReports.length ? loadedReports.map(report => `
-            <article class="item-card" data-report-id="${report.id}" data-post-id="${report.post_id || ""}" data-comment-id="${report.comment_id || ""}">
+            <article class="item-card admin-report-card" data-report-id="${report.id}" data-post-id="${report.post_id || ""}" data-comment-id="${report.comment_id || ""}">
                 <span class="item-type">Reported ${escapeHtml(report.target_type)}</span>
                 <h3>${escapeHtml(report.post_name_snapshot || "Reported content")}</h3>
                 ${report.reported_content_snapshot ? `<p>${escapeHtml(report.reported_content_snapshot)}</p>` : ""}
                 <p><strong>Reason:</strong> ${escapeHtml(report.reason)}</p>
                 <div class="admin-actions">
-                  <button class="primary-button" data-report-action="preview">View Content</button>
-                  <button class="dismiss-button" data-report-action="dismiss">Dismiss</button>
-                  <button class="delete-button" data-report-action="delete">Delete Content</button>
+                  <button type="button" class="primary-button view-reported-post-button" data-report-action="preview">${report.target_type === "POST" ? "View Post" : report.target_type === "REPLY" ? "View Reply" : "View Comment"}</button>
+                  <button type="button" class="dismiss-button" data-report-action="dismiss">Dismiss</button>
+                  <button type="button" class="delete-button" data-report-action="delete">Delete Content</button>
                 </div>
             </article>`).join("") :
             `<div class="no-items"><p>No reported content at the moment.</p></div>`;
