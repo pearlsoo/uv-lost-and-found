@@ -864,6 +864,26 @@ body {
     box-shadow: 0 0 0 4px rgba(30, 174, 100, 0.09);
 }
 
+.set-password-dialog {
+    width: min(420px, calc(100vw - 32px));
+}
+
+.set-password-dialog .login-label {
+    display: inline-block;
+    margin-bottom: 8px;
+}
+
+.set-password-dialog #setNewPasswordDescription {
+    margin-bottom: 18px;
+}
+
+.recovery-error {
+    min-height: 17px;
+    margin: -8px 0 12px !important;
+    color: #b34f4f !important;
+    font-size: 12px !important;
+}
+
 #itemForm .form-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

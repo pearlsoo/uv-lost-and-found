@@ -129,6 +129,14 @@
                     </div>
                 </div>
 
+                <!-- EMAIL -->
+                <div class="login-form-group">
+                    <label for="regEmail">Email Address</label>
+                    <div class="input-wrapper">
+                        <input type="email" id="regEmail" placeholder="Enter your email address" required>
+                    </div>
+                </div>
+
                 <!-- PROGRAM / DESIGNATION -->
                 <div class="login-form-group">
                     <label for="regProgram" id="regProgramLabel">Program</label>
@@ -215,6 +223,30 @@
         </section>
     </div>
 
+    <div id="setNewPasswordModal" class="action-confirmation-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="setNewPasswordTitle" aria-describedby="setNewPasswordDescription">
+        <section class="action-confirmation-dialog set-password-dialog">
+            <span class="login-label">PASSWORD RECOVERY</span>
+            <h2 id="setNewPasswordTitle">Set New Password</h2>
+            <p id="setNewPasswordDescription">Enter and confirm a new password for your account.</p>
+            <form id="setNewPasswordForm" novalidate>
+                <div class="login-message-field">
+                    <label for="newRecoveryPassword">New Password</label>
+                    <input type="password" id="newRecoveryPassword" autocomplete="new-password" minlength="8" required>
+                </div>
+                <div class="login-message-field">
+                    <label for="confirmRecoveryPassword">Confirm New Password</label>
+                    <input type="password" id="confirmRecoveryPassword" autocomplete="new-password" minlength="8" required>
+                </div>
+                <p id="setNewPasswordError" class="recovery-error" aria-live="polite"></p>
+                <div class="action-confirmation-buttons">
+                    <button type="submit" id="setNewPasswordSubmit" class="action-confirmation-confirm primary-button">Update Password</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="supabase-config.js"></script>
     <script src="script.js"></script>
 </body>
 
