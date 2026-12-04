@@ -250,7 +250,18 @@ async function requireAuth(requiredPage) {
 }
 
 async function logout() {
-    await supabaseClient.auth.signOut();
+    const confirmed = await requestActionConfirmation(
+        "Log out",
+        "Are you sure you want to log out?",
+        "Log Out"
+    );
+    if (!confirmed) return;
+
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) {
+        showMessage(error.message, "Unable to log out");
+        return;
+    }
     window.location.href = "index.html";
 }
 
