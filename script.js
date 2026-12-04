@@ -1562,6 +1562,9 @@ async function initAdmin() {
         );
         container.innerHTML = `
           <div class="search-box reported-search-box" style="margin-bottom:16px">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            </span>
             <input type="search" id="adminAccountSearch" placeholder="Search accounts..." aria-label="Search accounts">
           </div>
           ${filteredProfiles.length ? filteredProfiles.map(profile => `
@@ -1600,7 +1603,7 @@ async function initAdmin() {
             [request.user?.full_name, request.current_username, request.requested_username]
                 .some(value => String(value || "").toLowerCase().includes(usernameRequestSearch.toLowerCase().trim()))
         );
-        document.getElementById("usernameReqCount").innerHTML = `<span>●</span> Requests (${filteredRequests.length})`;
+        document.getElementById("usernameReqCount").textContent = `(${filteredRequests.length})`;
         container.innerHTML = filteredRequests.length ? filteredRequests.map(request => `
             <article class="item-card" data-request-id="${request.id}">
                 <h3>${escapeHtml(request.user?.full_name || request.current_username)}</h3>

@@ -71,17 +71,14 @@
                 <div class="items-header">
                     <div>
                        
-                        <h2>Username Change Requests</h2>
+                        <h2>Username Change Requests <span id="usernameReqCount">(0)</span></h2>
                         <p>Approve or deny username changes submitted by users.</p>
                     </div>
-                    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; flex-wrap:wrap;">
-                        <div id="usernameReqCount" class="items-count" style="font-size:13px; font-weight:bold; color:#173b29;"><span>●</span> Requests (0)</div>
-                        <div style="position:relative; width:200px; max-width:100%;">
-                            <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); color:#389565; display:flex;">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            </span>
-                            <input type="text" id="adminRequestSearch" placeholder="Search requests..." style="width:100%; height:32px; padding:0 12px 0 30px; border:1px solid #cfe0d6; border-radius:50px; background:#edf5f0; color:#173b29; font-size:12px; outline:none;">
-                        </div>
+                    <div class="search-box reported-search-box" style="margin-top:14px; margin-bottom:16px;">
+                        <span class="search-icon" aria-hidden="true">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        </span>
+                        <input type="search" id="adminRequestSearch" placeholder="Search requests..." aria-label="Search username change requests">
                     </div>
                 </div>
                 <div id="usernameRequestsContainer" class="items-container" style="margin-top: 20px;">
@@ -103,7 +100,7 @@
 
                 <div class="report-filter-tabs" role="tablist" aria-label="Reported content type">
                     <button type="button" id="reportedPostsTab" class="report-filter-tab active" role="tab" aria-selected="true">Reported Posts</button>
-                    <button type="button" id="reportedCommentsTab" class="report-filter-tab" role="tab" aria-selected="false">All Comments</button>
+                    <button type="button" id="reportedCommentsTab" class="report-filter-tab" role="tab" aria-selected="false">Reported Comments</button>
                 </div>
 
                 <div class="reported-search-controls">
@@ -155,7 +152,7 @@
             </div>
             <div class="action-confirmation-buttons">
                 <button type="button" id="actionConfirmationCancel" class="action-confirmation-cancel">Cancel</button>
-                <button type="button" id="actionConfirmationConfirm" class="action-confirmation-confirm">Delete</button>
+                <button type="button" id="actionConfirmationConfirm" class="action-confirmation-confirm primary-button">Delete</button>
             </div>
         </section>
     </div>
