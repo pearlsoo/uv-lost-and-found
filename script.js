@@ -414,8 +414,8 @@ if (document.body.classList.contains("login-page")) {
         const hasValue = input === loginPasswordInput ? Boolean(input.value) : Boolean(input.value.trim());
         const message = !hasValue && showMissingError
             ? input === loginIdentifierInput
-                ? "Enter your username or Student ID."
-                : "Enter your password."
+                ? "Enter your Username or Student ID."
+                : "Enter your Password."
             : "";
         const feedback = document.getElementById(input.id === "username" ? "loginUsernameFeedback" : "loginPasswordFeedback");
         const group = input.closest(".login-form-group");
@@ -838,6 +838,29 @@ if (document.body.classList.contains("login-page")) {
 async function loadProfilePage(state) {
     const profile = state.profile;
     if (!profile) return;
+    const deletionStatus = document.getElementById("accountDeletionRequestStatus");
+    const deletionButton = document.getElementById("deleteAccountBtn");
+    if (deletionStatus && deletionButton) {
+        const { data: deletionRequest, error: deletionRequestError } = await supabaseClient
+            .from("account_deletion_requests")
+            .select("id,requested_at")
+            .eq("user_id", profile.id)
+            .eq("status", "PENDING")
+            .maybeSingle();
+        if (deletionRequestError) {
+            deletionStatus.textContent = "Unable to check your account deletion request status.";
+            deletionButton.disabled = true;
+            showMessage(deletionRequestError.message, "Unable to load deletion request");
+        } else if (deletionRequest) {
+            deletionStatus.textContent = "Your request is pending admin approval. Your account remains active until it is approved.";
+            deletionButton.textContent = "Request Pending";
+            deletionButton.disabled = true;
+        } else {
+            deletionStatus.textContent = "Submitting a request does not delete your account. An admin must approve it.";
+            deletionButton.textContent = "Request Account Deletion";
+            deletionButton.disabled = false;
+        }
+    }
     document.getElementById("profileFullName").value = profile.full_name || "";
     document.getElementById("profileUsername").value = profile.username || "";
     document.getElementById("profileProgram").value = profile.program || "";
@@ -1230,16 +1253,16 @@ async function initDashboard() {
     document.getElementById("deleteAccountBtn")?.addEventListener("click", async event => {
         const deleteButton = event.currentTarget;
         const reason = await requestTextInput(
-            "Delete your account",
-            "Please tell us why you are deleting your account.",
-            "Reason for deletion",
+            "Request account deletion",
+            "Please tell us why you are requesting account deletion.",
+            "Reason for request",
             "Next"
         );
         if (!reason) return;
 
         const consequencesConfirmed = await requestActionConfirmation(
-            "Before you proceed",
-            "After deletion:\n1. You will no longer be able to sign in or restore this account.\n2. Your posts, comments, and replies will remain in their original places, but their text and photos will be removed and replaced with a gray notice.\n3. Pending requests and claims will be canceled.\n4. Only the admin can review your deletion reason.",
+            "Before you submit",
+            "If an admin approves your request:\n1. You will no longer be able to sign in or restore this account.\n2. Your posts, comments, and replies will remain in their original places, but their text and photos will be removed and replaced with a gray notice.\n3. Pending requests and claims will be canceled, and uploaded files will be removed.\n4. Only the admin can review your reason.\n\nYour account remains active while the request is pending.",
             "Proceed"
         );
         if (!consequencesConfirmed) return;
@@ -1255,29 +1278,26 @@ async function initDashboard() {
         if (password === null) return;
 
         const finalConfirmation = await requestActionConfirmation(
-            "Final confirmation",
-            "This is permanent. Delete your account now?",
-            "Delete Account"
+            "Submit deletion request",
+            "This sends your reason to the admin for review. Your account will not be deleted unless the request is approved.",
+            "Submit Request"
         );
         if (!finalConfirmation) return;
 
         deleteButton.disabled = true;
         const { data, error } = await supabaseClient.functions.invoke("admin-users", {
-            body: { action: "delete_own_account", reason, password }
+            body: { action: "request_account_deletion", reason, password }
         });
         if (error) {
             deleteButton.disabled = false;
-            showMessage(error.message, "Account deletion failed");
+            showMessage(error.message, "Deletion request failed");
             return;
         }
-
-        const { error: signOutError } = await supabaseClient.auth.signOut();
-        if (signOutError) console.error("The account was deleted, but sign-out failed:", signOutError);
-        const destination = new URL("index.html", window.location.href);
-        destination.searchParams.set("accountDeleted", "1");
-        if (data?.deletionWarning) destination.searchParams.set("deletionWarning", "1");
-        if (signOutError) destination.searchParams.set("signOutWarning", "1");
-        window.location.assign(destination.href);
+        document.getElementById("accountDeletionRequestStatus").textContent =
+            "Your request is pending admin approval. Your account remains active until it is approved.";
+        deleteButton.textContent = "Request Pending";
+        deleteButton.disabled = true;
+        showMessage(data?.message || "Your account deletion request was submitted for admin review.", "Request submitted");
     });
 
     const profileUsernameInput = document.getElementById("profileUsername");
@@ -1891,6 +1911,8 @@ async function initAdmin() {
     let reportFilter = "POST";
     let reportSort = "newest";
     let loadedReports = [];
+    let deletionRequestsById = new Map();
+    let deletionRequestsByUser = new Map();
 
     async function reloadAccountManagement() {
         await loadAccounts();
@@ -1899,6 +1921,8 @@ async function initAdmin() {
 
     async function loadAccounts() {
         const container = document.getElementById("adminAccountsContainer");
+        deletionRequestsById = new Map();
+        deletionRequestsByUser = new Map();
         const { data: profiles, error } = await supabaseClient
             .from("profiles")
             .select("*");
@@ -1906,33 +1930,31 @@ async function initAdmin() {
             container.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
             return;
         }
-        const deletedProfiles = (profiles || []).filter(profile => profile.deleted_at);
-        const deletionReasons = new Map();
-        if (deletedProfiles.length) {
-            const { data: auditRows, error: auditError } = await supabaseClient
-                .from("account_deletion_audit")
-                .select("user_id,source,reason,created_at")
-                .in("user_id", deletedProfiles.map(profile => profile.id));
-            if (auditError) {
-                container.innerHTML = `<p>${escapeHtml(auditError.message)}</p>`;
-                return;
-            }
-            (auditRows || []).forEach(row => deletionReasons.set(row.user_id, row));
+        const { data: deletionRequests, error: deletionRequestsError } = await supabaseClient
+            .from("account_deletion_requests")
+            .select("id,user_id,reason,requested_at")
+            .eq("status", "PENDING");
+        if (deletionRequestsError) {
+            container.innerHTML = `<p>${escapeHtml(deletionRequestsError.message)}</p>`;
+            return;
         }
-        const sortedProfiles = (profiles || []).slice().sort((a, b) => {
-            const aDeleted = Boolean(a.deleted_at);
-            const bDeleted = Boolean(b.deleted_at);
-            if (aDeleted !== bDeleted) return aDeleted ? 1 : -1;
+        deletionRequestsById = new Map((deletionRequests || []).map(request => [request.id, request]));
+        deletionRequestsByUser = new Map((deletionRequests || []).map(request => [request.user_id, request]));
+        const visibleProfiles = (profiles || []).filter(profile => !profile.deleted_at);
+        const sortedProfiles = visibleProfiles.slice().sort((a, b) => {
+            const aRequestedDeletion = deletionRequestsByUser.has(a.id);
+            const bRequestedDeletion = deletionRequestsByUser.has(b.id);
+            if (aRequestedDeletion !== bRequestedDeletion) return aRequestedDeletion ? 1 : -1;
             const createdDifference = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
             return accountSort === "oldest" ? createdDifference : -createdDifference;
         });
         const normalizedSearch = accountSearch.toLowerCase().trim();
         const filteredProfiles = sortedProfiles.filter(profile => {
-            const isDeleted = Boolean(profile.deleted_at);
+            const hasDeletionRequest = deletionRequestsByUser.has(profile.id);
             return (
             (accountRoleFilter === "ALL" || profile.role === accountRoleFilter) &&
             (accountStatusFilter === "ALL" ||
-                (accountStatusFilter === "DELETED") === isDeleted) &&
+                (accountStatusFilter === "REQUESTED" ? hasDeletionRequest : !hasDeletionRequest)) &&
             [profile.full_name, profile.username, profile.email, profile.role]
                 .some(value => String(value || "").toLowerCase().includes(normalizedSearch))
             );
@@ -1963,7 +1985,7 @@ async function initAdmin() {
                   <span class="admin-filter-heading">Account status</span>
                   <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "ALL"}" data-account-status-filter="ALL">All statuses</button>
                   <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "ACTIVE"}" data-account-status-filter="ACTIVE">Active</button>
-                  <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "DELETED"}" data-account-status-filter="DELETED">Deleted</button>
+                  <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "REQUESTED"}" data-account-status-filter="REQUESTED">Requested Deletion</button>
                 </div>
                 <div class="admin-filter-group" role="group" aria-label="Sort accounts">
                   <span class="admin-filter-heading">Sort by</span>
@@ -1974,21 +1996,26 @@ async function initAdmin() {
             </div>
           </div>
           ${filteredProfiles.length ? filteredProfiles.map(profile => {
-            const isDeleted = Boolean(profile.deleted_at);
+            const deletionRequest = deletionRequestsByUser.get(profile.id);
+            const hasDeletionRequest = Boolean(deletionRequest);
             const isCurrentAdmin = profile.id === state.session.user.id;
-            const deletionRecord = deletionReasons.get(profile.id);
+            const deleteAction = hasDeletionRequest ? "approve-deletion-request" : "soft-delete-user";
+            const deleteButton = `<button class="delete-button" data-admin-action="${deleteAction}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 7h16"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M5 7l1 14h12l1-14"></path><path d="M9 7V4h6v3"></path>
+                </svg><span>Delete</span></button>`;
             return `
-            <article class="item-card" data-user-id="${profile.id}" data-deleted="${isDeleted ? "true" : "false"}">
-                <span class="status-badge ${isDeleted ? "badge-resolved" : "badge-active"}">${escapeHtml(profile.role)}${isDeleted ? " · Deleted" : " · Active"}</span>
+            <article class="item-card" data-user-id="${profile.id}" data-deletion-request-id="${deletionRequest?.id || ""}">
+                <span class="status-badge ${hasDeletionRequest ? "badge-resolved" : "badge-active"}">${escapeHtml(profile.role)} · ${hasDeletionRequest ? "Requested Deletion" : "Active"}</span>
                 <h3>${escapeHtml(profile.full_name || profile.username)}</h3>
                 <p><strong>Username / ID:</strong> ${escapeHtml(profile.username)}</p>
                 <p><strong>Email:</strong> ${escapeHtml(profile.email || "")}</p>
-                ${deletionRecord ? `<p><strong>Deleted by:</strong> ${deletionRecord.source === "OWNER" ? "Account owner" : "Admin"}</p>
-                <p><strong>Deletion reason (admin only):</strong> ${escapeHtml(deletionRecord.reason)}</p>` : ""}
                 <div class="admin-actions">
-                  ${isDeleted
-                    ? isCurrentAdmin ? "" : `<button class="delete-button" data-admin-action="permanent-delete-user">Permanently Delete</button>`
-                    : `<button class="primary-button" data-admin-action="reset-password">Reset Password</button>${isCurrentAdmin ? "" : `<button class="delete-button" data-admin-action="soft-delete-user">Delete Account</button>`}`}
+                  <button class="primary-button" data-admin-action="reset-password">Reset Password</button>
+                  ${isCurrentAdmin ? "" : hasDeletionRequest
+                    ? `<button class="view-deletion-reason-button" data-admin-action="view-deletion-reason">View Reason</button>
+                       ${deleteButton}`
+                    : deleteButton}
                 </div>
             </article>`;
           }).join("") : `<div class="no-items"><p>No matching accounts.</p></div>`}`;
@@ -2075,11 +2102,14 @@ async function initAdmin() {
             showMessage(error.message, "Unable to load password requests");
             return;
         }
+        const deletionRequestUserIds = new Set(deletionRequestsByUser.keys());
         const filteredRequests = (data || []).filter(request =>
             !request.user?.deleted_at &&
             (accountRoleFilter === "ALL" || request.user?.role === accountRoleFilter) &&
             (accountStatusFilter === "ALL" ||
-                (accountStatusFilter === "DELETED") === Boolean(request.user?.deleted_at)) &&
+                (accountStatusFilter === "REQUESTED"
+                    ? deletionRequestUserIds.has(request.user_id)
+                    : !deletionRequestUserIds.has(request.user_id))) &&
             [request.user?.username, request.user?.full_name, request.user?.role, request.requested_at]
                 .some(value => String(value || "").toLowerCase().includes(accountSearch.toLowerCase().trim()))
         );
@@ -2321,6 +2351,19 @@ async function initAdmin() {
         if (!card) return;
         const userId = card.dataset.userId || card.dataset.resetUserId;
         const action = button.dataset.adminAction;
+        if (action === "view-deletion-reason") {
+            const deletionRequest = deletionRequestsById.get(card.dataset.deletionRequestId);
+            if (!deletionRequest) {
+                showMessage("Refresh the account list and try again.", "Deletion request unavailable");
+                return;
+            }
+            await requestActionConfirmation(
+                "Account deletion request reason",
+                `Reason: ${deletionRequest.reason}\n\nRequested: ${new Date(deletionRequest.requested_at).toLocaleString()}`,
+                "Close"
+            );
+            return;
+        }
         if (action === "reset-password") {
             const password = await requestTemporaryPassword();
             if (!password) return;
@@ -2352,8 +2395,8 @@ async function initAdmin() {
             if (!reason) return;
             if (!await requestActionConfirmation(
                 "Confirm account deletion",
-                "This account will be permanently unable to sign in or be restored. Its posts, comments, and replies will remain as placeholders.",
-                "Delete Account"
+                "This account will be permanently disabled and cannot be restored. Its posts, comments, and replies will remain with gray account-deleted notices; uploaded files will be removed and pending requests and claims will be canceled.",
+                "Delete"
             )) return;
             const { data, error } = await supabaseClient.functions.invoke("admin-users", {
                 body: { action: "soft_delete_user", userId, reason }
@@ -2363,23 +2406,30 @@ async function initAdmin() {
                 return;
             }
             showMessage(data?.deletionWarning
-                ? `The account is marked Deleted, but cleanup needs attention: ${data.deletionWarning}`
-                : "The account is marked Deleted and cannot be restored.");
+                ? `The account was deleted, but cleanup needs attention: ${data.deletionWarning}`
+                : "The account was deleted and cannot be restored.");
         }
-        if (action === "permanent-delete-user") {
-            if (!await requestActionConfirmation(
-                "Permanently delete account",
-                "This permanently removes the account, its posts and comments, related records, and uploaded files from Supabase. This cannot be undone.",
-                "Permanently Delete"
-            )) return;
-            const { error } = await supabaseClient.functions.invoke("admin-users", {
-                body: { action: "permanently_delete_user", userId }
-            });
-            if (error) {
-                showMessage(error.message, "Permanent deletion failed");
+        if (action === "approve-deletion-request") {
+            const deletionRequest = deletionRequestsById.get(card.dataset.deletionRequestId);
+            if (!deletionRequest) {
+                showMessage("Refresh the account list and try again.", "Deletion request unavailable");
                 return;
             }
-            showMessage("The account and its related data were permanently deleted.");
+            if (!await requestActionConfirmation(
+                "Approve account deletion",
+                "Approving this request permanently disables the account. The user will no longer be able to sign in or restore it. Their posts, comments, and replies will remain with gray account-deleted notices; uploaded files will be removed and pending requests and claims will be canceled. The request reason remains available to the admin.",
+                "Delete"
+            )) return;
+            const { data, error } = await supabaseClient.functions.invoke("admin-users", {
+                body: { action: "approve_deletion_request", requestId: deletionRequest.id }
+            });
+            if (error) {
+                showMessage(error.message, "Account deletion failed");
+                return;
+            }
+            showMessage(data?.deletionWarning
+                ? `The account was deleted, but cleanup needs attention: ${data.deletionWarning}`
+                : "The account deletion request was approved. The account is deleted and cannot be restored.");
         }
         if (action === "dismiss-reset") {
             const { error } = await supabaseClient.from("password_reset_requests").update({

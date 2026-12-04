@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
   const action = body.action;
   const admin = createClient(supabaseUrl, serviceRoleKey);
 
-  if (action === "delete_own_account") {
+  if (action === "request_account_deletion") {
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";
     const password = typeof body.password === "string" ? body.password : "";
     if (!reason || reason.length > 1000 || !password) {
@@ -106,25 +106,31 @@ Deno.serve(async (req) => {
     if (targetAdminError) return jsonResponse({ error: targetAdminError.message }, 400);
     if (targetAdmin) return jsonResponse({ error: "The designated admin account cannot be deleted" }, 403);
 
-    const { error: deleteError } = await admin.rpc("soft_delete_account", {
-      p_user_id: callerData.user.id,
-      p_deleted_by: callerData.user.id,
-      p_source: "OWNER",
-      p_reason: reason,
-    });
-    if (deleteError) return jsonResponse({ error: deleteError.message }, 400);
-
-    const warnings: string[] = [];
-    const { error: banError } = await admin.auth.admin.updateUserById(callerData.user.id, {
-      ban_duration: "876000h",
-    });
-    if (banError) warnings.push(`Auth sign-in blocking failed: ${banError.message}`);
-    try {
-      await removeUserFiles(admin, callerData.user.id);
-    } catch (error) {
-      warnings.push(error instanceof Error ? error.message : "Uploaded files could not be removed.");
+    const { data: existingRequest, error: existingRequestError } = await admin
+      .from("account_deletion_requests")
+      .select("id")
+      .eq("user_id", callerData.user.id)
+      .eq("status", "PENDING")
+      .maybeSingle();
+    if (existingRequestError) return jsonResponse({ error: existingRequestError.message }, 400);
+    if (existingRequest) {
+      return jsonResponse({ error: "You already have a pending account deletion request" }, 409);
     }
-    return jsonResponse({ ok: true, deletionWarning: warnings.join(" ") });
+
+    const { error: requestError } = await admin.from("account_deletion_requests").insert({
+      user_id: callerData.user.id,
+      reason,
+    });
+    if (requestError) {
+      return jsonResponse(
+        { error: requestError.code === "23505" ? "You already have a pending account deletion request" : requestError.message },
+        requestError.code === "23505" ? 409 : 400,
+      );
+    }
+    return jsonResponse({
+      ok: true,
+      message: "Your account deletion request was submitted for admin review.",
+    });
   }
 
   const { data: adminRows, error: adminError } = await caller
@@ -134,6 +140,37 @@ Deno.serve(async (req) => {
     .limit(1);
   if (adminError || !adminRows?.length) {
     return jsonResponse({ error: "Admin privileges required" }, 403);
+  }
+
+  if (action === "approve_deletion_request") {
+    const requestId = typeof body.requestId === "string" ? body.requestId : "";
+    if (!requestId) return jsonResponse({ error: "Account deletion request ID is required" }, 400);
+    const { data: deletionRequest, error: requestError } = await admin
+      .from("account_deletion_requests")
+      .select("id,user_id")
+      .eq("id", requestId)
+      .eq("status", "PENDING")
+      .maybeSingle();
+    if (requestError) return jsonResponse({ error: requestError.message }, 400);
+    if (!deletionRequest) return jsonResponse({ error: "This account deletion request is no longer pending" }, 409);
+
+    const { error: approvalError } = await admin.rpc("approve_account_deletion_request", {
+      p_request_id: requestId,
+      p_reviewed_by: callerData.user.id,
+    });
+    if (approvalError) return jsonResponse({ error: approvalError.message }, 400);
+
+    const warnings: string[] = [];
+    const { error: banError } = await admin.auth.admin.updateUserById(deletionRequest.user_id, {
+      ban_duration: "876000h",
+    });
+    if (banError) warnings.push(`Auth sign-in blocking failed: ${banError.message}`);
+    try {
+      await removeUserFiles(admin, deletionRequest.user_id);
+    } catch (error) {
+      warnings.push(error instanceof Error ? error.message : "Uploaded files could not be removed.");
+    }
+    return jsonResponse({ ok: true, deletionWarning: warnings.join(" ") });
   }
 
   if (action === "reset_password") {
@@ -200,41 +237,6 @@ Deno.serve(async (req) => {
       warnings.push(error instanceof Error ? error.message : "Uploaded files could not be removed.");
     }
     return jsonResponse({ ok: true, deletionWarning: warnings.join(" ") });
-  }
-
-  if (action === "permanently_delete_user") {
-    const userId = typeof body.userId === "string" ? body.userId : "";
-    if (!userId) return jsonResponse({ error: "User ID required" }, 400);
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .select("id,deleted_at")
-      .eq("id", userId)
-      .maybeSingle();
-    if (profileError) return jsonResponse({ error: profileError.message }, 400);
-    if (!profile || !profile.deleted_at) {
-      return jsonResponse({ error: "Only deleted accounts can be permanently deleted" }, 409);
-    }
-    const { data: adminAccount, error: targetAdminError } = await admin
-      .from("admin_users")
-      .select("user_id")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (targetAdminError) return jsonResponse({ error: targetAdminError.message }, 400);
-    if (adminAccount) return jsonResponse({ error: "The designated admin account cannot be deleted" }, 403);
-
-    try {
-      await removeUserFiles(admin, userId);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Uploaded files could not be removed.";
-      return jsonResponse({ error: message }, 400);
-    }
-    const { error: reportsError } = await admin.rpc("purge_account_reports", {
-      p_user_id: userId,
-    });
-    if (reportsError) return jsonResponse({ error: reportsError.message }, 400);
-    const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) return jsonResponse({ error: error.message }, 400);
-    return jsonResponse({ ok: true });
   }
 
   return jsonResponse({ error: "Unknown action" }, 400);

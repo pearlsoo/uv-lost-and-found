@@ -231,8 +231,18 @@ begin
   where user_id = p_user_id and status = 'PENDING';
 
   update public.item_claims
-  set evidence = '', status = 'WITHDRAWN', updated_at = now()
-  where claimant_id = p_user_id and status = 'PENDING';
+  set evidence = '',
+      status = 'WITHDRAWN',
+      reviewed_by = p_deleted_by,
+      reviewed_at = now(),
+      updated_at = now()
+  where status = 'PENDING'
+    and (
+      claimant_id = p_user_id
+      or post_id in (
+        select id from public.lost_found_posts where owner_id = p_user_id
+      )
+    );
 
   update public.notifications
   set message = 'A deleted account interacted with this content.'
@@ -396,5 +406,3 @@ with check(bucket_id='avatars' and split_part(name,'/',1)=auth.uid()::text and p
 drop policy if exists "post_photos_insert_owner" on storage.objects;
 create policy "post_photos_insert_owner" on storage.objects for insert to authenticated
 with check(bucket_id='post-photos' and split_part(name,'/',1)=auth.uid()::text and public.is_active_user());
-
-alter table public.profiles drop column if exists is_disabled;
