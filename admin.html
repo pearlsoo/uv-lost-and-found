@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - UV Lost and Found</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- TOP HEADER -->
+    <header class="top-header">
+        <div class="brand-area">
+            <div class="brand-icon">
+                <img src="logowebsite.png" alt="UV Logo" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                <span style="display:none;">UV</span>
+            </div>
+            <div class="header-title">
+                <h1>UV Lost & Found</h1>
+                <p>Administration Panel</p>
+            </div>
+        </div>
+
+        <button id="adminLogoutButton" class="logout-button">
+            <span>↪</span> Log Out
+        </button>
+    </header>
+
+    <!-- ADMIN MAIN -->
+    <main class="dashboard">
+
+        <!-- ADMIN WELCOME -->
+        <section class="welcome-section" style="margin-bottom: 30px;">
+            <div>
+                <span class="welcome-label">ADMINISTRATION PANEL</span>
+                <h2>Welcome, Admin!</h2>
+                <p>Manage accounts, username requests, and moderated community posts.</p>
+            </div>
+            <div class="floating-orb orb-one"></div>
+            <div class="floating-orb orb-two"></div>
+        </section>
+
+        <!-- HORIZONTAL COLLAPSIBLE / GROUPED BOXES -->
+        <div class="admin-tab-nav">
+            <button class="admin-tab-btn active" data-target="accountsGroup">Accounts & Credentials</button>
+            <button class="admin-tab-btn" data-target="requestsGroup">Username Requests</button>
+            <button class="admin-tab-btn" data-target="moderationGroup">Reported Content</button>
+        </div>
+
+        <!-- GROUP 1: ACCOUNTS & CREDENTIALS -->
+        <section id="accountsGroup" class="admin-group-panel active-panel">
+            <div class="admin-section">
+                <div class="items-header">
+                    <div>
+                       
+                        <h2>User Account Management</h2>
+                        <p>Reset passwords or disable/delete user accounts.</p>
+                    </div>
+                </div>
+                <div id="adminAccountsContainer" class="items-container" style="margin-top: 20px;">
+                    <!-- User accounts populated here -->
+                </div>
+            </div>
+        </section>
+
+        <!-- GROUP 2: REQUESTS -->
+        <section id="requestsGroup" class="admin-group-panel" style="display: none;">
+            <div class="admin-section">
+                <div class="items-header">
+                    <div>
+                       
+                        <h2>Username Change Requests</h2>
+                        <p>Approve or deny username changes submitted by users.</p>
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; flex-wrap:wrap;">
+                        <div id="usernameReqCount" class="items-count" style="font-size:13px; font-weight:bold; color:#173b29;"><span>●</span> Requests (0)</div>
+                        <div style="position:relative; width:200px; max-width:100%;">
+                            <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); color:#389565; display:flex;">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            </span>
+                            <input type="text" id="adminRequestSearch" placeholder="Search requests..." style="width:100%; height:32px; padding:0 12px 0 30px; border:1px solid #cfe0d6; border-radius:50px; background:#edf5f0; color:#173b29; font-size:12px; outline:none;">
+                        </div>
+                    </div>
+                </div>
+                <div id="usernameRequestsContainer" class="items-container" style="margin-top: 20px;">
+                    <!-- Requests populated here -->
+                </div>
+            </div>
+        </section>
+
+        <!-- GROUP 3: MODERATION -->
+        <section id="moderationGroup" class="admin-group-panel" style="display: none;">
+            <div class="admin-section">
+                <div class="items-header">
+                    <div>
+                        
+                        <h2>Reported Content</h2>
+                        <p>Review reports submitted about posts, comments, and replies.</p>
+                    </div>
+                </div>
+
+                <div class="report-filter-tabs" role="tablist" aria-label="Reported content type">
+                    <button type="button" id="reportedPostsTab" class="report-filter-tab active" role="tab" aria-selected="true">Reported Posts</button>
+                    <button type="button" id="reportedCommentsTab" class="report-filter-tab" role="tab" aria-selected="false">All Comments</button>
+                </div>
+
+                <div class="reported-search-controls">
+                    <div class="search-box reported-search-box">
+                        <span class="search-icon">⌕</span>
+                        <input type="text" id="adminSearchInput" placeholder="Search reported posts...">
+                    </div>
+                    <div class="report-sort-control">
+                        <button type="button" id="reportSortButton" class="report-sort-button" aria-label="Filter reported content" aria-haspopup="true" aria-expanded="false" aria-controls="reportSortMenu">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z"></path>
+                            </svg>
+                        </button>
+                        <div id="reportSortMenu" class="report-sort-menu" role="menu" hidden>
+                            <button type="button" role="menuitemradio" aria-checked="false" data-report-sort="most">Most Reported</button>
+                            <button type="button" role="menuitemradio" aria-checked="false" data-report-sort="least">Least Reported</button>
+                            <button type="button" role="menuitemradio" aria-checked="true" data-report-sort="newest">Newest</button>
+                            <button type="button" role="menuitemradio" aria-checked="false" data-report-sort="oldest">Oldest</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="reportsContainer" class="items-container admin-reports-container">
+                    <!-- Reports populated here -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <div id="reportedPostPreviewModal" class="reported-post-preview-backdrop" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="reportedPostPreviewTitle">
+        <div class="reported-post-preview-dialog">
+            <div class="reported-post-preview-header">
+                <h2 id="reportedPostPreviewTitle">Post Preview</h2>
+                <button type="button" id="closeReportedPostPreview" class="modal-close-btn" aria-label="Close post preview">&times;</button>
+            </div>
+            <div id="reportedPostPreviewBody"></div>
+        </div>
+    </div>
+
+    <div id="actionConfirmationModal" class="action-confirmation-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="actionConfirmationTitle" aria-describedby="actionConfirmationMessage">
+        <section class="action-confirmation-dialog">
+            <h2 id="actionConfirmationTitle">Confirm action</h2>
+            <p id="actionConfirmationMessage"></p>
+            <div id="actionConfirmationInputField" class="action-confirmation-input-field" style="display:none;">
+                <label for="actionConfirmationInput">Temporary password</label>
+                <input type="password" id="actionConfirmationInput" autocomplete="new-password">
+                <p id="actionConfirmationInputError" class="action-confirmation-input-error" aria-live="polite"></p>
+            </div>
+            <div class="action-confirmation-buttons">
+                <button type="button" id="actionConfirmationCancel" class="action-confirmation-cancel">Cancel</button>
+                <button type="button" id="actionConfirmationConfirm" class="action-confirmation-confirm">Delete</button>
+            </div>
+        </section>
+    </div>
+
+    <div id="passwordResetSuccessModal" class="action-confirmation-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="passwordResetSuccessTitle" aria-describedby="passwordResetSuccessMessage">
+        <section class="action-confirmation-dialog">
+            <header class="action-confirmation-header">
+                <h2 id="passwordResetSuccessTitle">Password reset successful</h2>
+                <button type="button" id="closePasswordResetSuccess" class="modal-close-btn" aria-label="Close">&times;</button>
+            </header>
+            <p id="passwordResetSuccessMessage"></p>
+        </section>
+    </div>
+
+    <!-- FOOTER -->
+    <footer>
+        <p>
+            UV Lost & Found System
+            <span>•</span>
+            Admin Panel
+            <span>•</span>
+            © 2026
+        </p>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+
+</html>

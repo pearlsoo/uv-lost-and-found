@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UV Lost & Found</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="login-page">
+
+    <!-- BACKGROUND DECORATION -->
+    <div class="login-glow login-glow-one"></div>
+    <div class="login-glow login-glow-two"></div>
+    <div class="login-grid"></div>
+
+    <!-- LOGIN CONTAINER -->
+    <main class="login-container">
+
+        <!-- BRAND -->
+        <div class="login-brand">
+            <div class="login-brand-icon">
+                <img src="logowebsite.png" alt="UV Logo" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                <span style="display:none;">UV</span>
+            </div>
+            <div>
+                <h1>UV Lost & Found</h1>
+                <p>University of the Visayas Lost and Found System</p>
+            </div>
+        </div>
+
+        <!-- LOGIN CARD -->
+        <section class="login-box" id="loginBoxSection">
+
+            <div class="login-box-top">
+                <span class="login-label">VISAYANIAN COMMUNITY</span>
+                <h2>Welcome, Visayanian!</h2>
+                <p>Sign in to report lost items and find belongings.</p>
+            </div>
+
+            <!-- LOGIN FORM -->
+            <form id="loginForm">
+
+                <!-- USERNAME -->
+                <div class="login-form-group">
+                    <label for="username">Username / Student ID</label>
+                    <div class="input-wrapper">
+                       
+                        <input type="text" id="username" placeholder="Enter your username or Student ID" required>
+                    </div>
+                </div>
+
+                <!-- PASSWORD -->
+                <div class="login-form-group">
+                    <label for="password">Password</label>
+                    <div class="input-wrapper">
+                        
+                        <input type="password" id="password" placeholder="Enter your password" required>
+                    </div>
+                </div>
+
+                <!-- FORGOT PASSWORD LINK -->
+                <div style="text-align: right; margin-bottom: 15px;">
+                    <a href="#" id="forgotPasswordLink" style="font-size: 14px; color: #1bb86b; text-decoration: none;">Forgot Password?</a>
+                </div>
+
+                <!-- LOGIN BUTTON -->
+                <button type="submit" class="login-button">
+                    <span>Log In</span>
+                    <span class="button-arrow">→</span>
+                </button>
+
+            </form>
+
+            <!-- TOGGLE TO REGISTER -->
+            <div style="text-align: center; margin-top: 20px;">
+                <p style="font-size: 15px; color: #718077;">
+                    Don't have an account? <a href="#" id="showRegisterBtn" style="color: #1bb86b; font-weight: 600; text-decoration: none;">Create an account</a>
+                </p>
+            </div>
+
+            <!-- FOOTER -->
+            <div class="demo-notice">
+                <p>© 2026 UV Lost & Found</p>
+                <span class="demo-dot"></span>
+                <p>All Rights Reserved.</p>
+            </div>
+
+        </section>
+
+
+        <!-- REGISTER CARD (Initially Hidden) -->
+        <section class="login-box" id="registerBoxSection" style="display: none;">
+
+            <div class="login-box-top">
+                <span class="login-label">NEW ACCOUNT</span>
+                <h2>Create Account</h2>
+                <p>Register your community account to post and manage items.</p>
+            </div>
+
+            <!-- REGISTER FORM -->
+            <form id="registerForm">
+
+                <!-- ROLE SELECTION -->
+                <div class="login-form-group">
+                    <label for="regRole">Role Type</label>
+                    <select id="regRole" required style="width: 100%; height: 48px; padding: 0 15px; border-radius: 13px; border: 1px solid #dbe5de; background: #f8faf7; color: #173b29; font-family: Verdana, sans-serif; font-size: 13px;">
+                        <option value="Student">Student</option>
+                        <option value="Faculty">Faculty</option>
+                        <option value="Staff">Staff</option>
+                    </select>
+                </div>
+
+                <!-- USERNAME / STUDENT ID -->
+                <div class="login-form-group">
+                    <label for="regUsername" id="usernameLabel">Student ID (Exactly 8 digits)</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="regUsername" placeholder="e.g. 20261234" required>
+                    </div>
+                </div>
+
+                <!-- FULL NAME -->
+                <div class="login-form-group">
+                    <label for="regFullname">Full Name</label>
+                    <div class="input-wrapper">
+                        
+                        <input type="text" id="regFullname" placeholder="Enter your full name" required>
+                    </div>
+                </div>
+
+                <!-- PROGRAM / DESIGNATION -->
+                <div class="login-form-group">
+                    <label for="regProgram" id="regProgramLabel">Program</label>
+                    <div class="input-wrapper">
+                        
+                        <input type="text" id="regProgram" placeholder="e.g. BSIT" required>
+                    </div>
+                </div>
+
+                <!-- YEAR LEVEL -->
+                <div class="login-form-group">
+                    <label for="regYearLevel">Year Level</label>
+                    <select id="regYearLevel" required style="width: 100%; height: 48px; padding: 0 15px; border-radius: 13px; border: 1px solid #dbe5de; background: #f8faf7; color: #173b29; font-family: Verdana, sans-serif; font-size: 13px;">
+                        <option value="1st yr">1st yr</option>
+                        <option value="2nd yr">2nd yr</option>
+                        <option value="3rd yr">3rd yr</option>
+                        <option value="4th yr">4th yr</option>
+                        <option value="5th yr">5th yr</option>
+                        <option value="N/A">N/A (Staff/Faculty)</option>
+                    </select>
+                </div>
+
+                <!-- PROFILE PICTURE -->
+                <div class="login-form-group">
+                    <label for="regProfilePic">Profile Picture</label>
+                    <input type="file" id="regProfilePic" accept="image/*" style="width: 100%; color: inherit; padding: 6px 0; font-family: Verdana, sans-serif; font-size: 12px;">
+                </div>
+
+                <!-- PASSWORD -->
+                <div class="login-form-group">
+                    <label for="regPassword">Password</label>
+                    <div class="input-wrapper">
+                       
+                        <input type="password" id="regPassword" placeholder="Create a password" required>
+                    </div>
+                </div>
+
+                <!-- REGISTER BUTTON -->
+                <button type="submit" class="login-button">
+                    <span>Register Account</span>
+                    <span class="button-arrow">→</span>
+                </button>
+
+            </form>
+
+            <!-- TOGGLE BACK TO LOGIN -->
+            <div style="text-align: center; margin-top: 20px;">
+                <p style="font-size: 15px; color: #718077;">
+                    Already have an account? <a href="#" id="showLoginBtn" style="color: #1bb86b; font-weight: 600; text-decoration: none;">Log in here</a>
+                </p>
+            </div>
+
+        </section>
+
+        
+
+    </main>
+
+    <div id="actionConfirmationModal" class="action-confirmation-backdrop" style="display:none;" role="alertdialog" aria-modal="true" aria-labelledby="actionConfirmationTitle" aria-describedby="actionConfirmationMessage">
+        <section class="action-confirmation-dialog">
+            <h2 id="actionConfirmationTitle">Confirm action</h2>
+            <p id="actionConfirmationMessage"></p>
+            <div class="action-confirmation-buttons">
+                <button type="button" id="actionConfirmationCancel" class="action-confirmation-cancel">Cancel</button>
+                <button type="button" id="actionConfirmationConfirm" class="action-confirmation-confirm">Delete</button>
+            </div>
+        </section>
+    </div>
+
+    <div id="loginMessageModal" class="action-confirmation-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="loginMessageTitle" aria-describedby="loginMessageText">
+        <section class="action-confirmation-dialog">
+            <h2 id="loginMessageTitle">Message</h2>
+            <p id="loginMessageText"></p>
+            <form id="loginMessageForm">
+                <div id="resetUsernameField" class="login-message-field" style="display:none;">
+                    <label for="resetUsername">Username / Student ID</label>
+                    <input type="text" id="resetUsername" autocomplete="username">
+                </div>
+                <div class="action-confirmation-buttons">
+                    <button type="button" id="loginMessageCancel" class="action-confirmation-cancel">Cancel</button>
+                    <button type="submit" id="loginMessageSubmit" class="action-confirmation-confirm primary-button">OK</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
