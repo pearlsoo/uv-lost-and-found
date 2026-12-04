@@ -74,11 +74,34 @@
                         <h2>Username Change Requests <span id="usernameReqCount">(0)</span></h2>
                         <p>Approve or deny username changes submitted by users.</p>
                     </div>
-                    <div class="search-box reported-search-box" style="margin-top:14px; margin-bottom:16px;">
-                        <span class="search-icon" aria-hidden="true">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                        </span>
-                        <input type="search" id="adminRequestSearch" placeholder="Search requests..." aria-label="Search username change requests">
+                    <div class="reported-search-controls" style="margin-top:14px; margin-bottom:16px;">
+                        <div class="search-box reported-search-box">
+                            <span class="search-icon" aria-hidden="true">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                            </span>
+                            <input type="search" id="adminRequestSearch" placeholder="Search requests..." aria-label="Search username change requests">
+                        </div>
+                        <div class="report-sort-control">
+                            <button type="button" id="usernameRequestFilterButton" class="report-sort-button" aria-label="Filter username change requests" aria-haspopup="menu" aria-expanded="false" aria-controls="usernameRequestFilterMenu">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z"></path>
+                                </svg>
+                            </button>
+                            <div id="usernameRequestFilterMenu" class="report-sort-menu username-request-filter-menu" role="menu" hidden>
+                                <div class="admin-filter-group" role="group" aria-label="Filter by role">
+                                    <span class="admin-filter-heading">Role</span>
+                                    <button type="button" role="menuitemradio" aria-checked="true" data-request-role-filter="ALL">All roles</button>
+                                    <button type="button" role="menuitemradio" aria-checked="false" data-request-role-filter="Student">Students</button>
+                                    <button type="button" role="menuitemradio" aria-checked="false" data-request-role-filter="Faculty">Faculty</button>
+                                    <button type="button" role="menuitemradio" aria-checked="false" data-request-role-filter="Staff">Staff</button>
+                                </div>
+                                <div class="admin-filter-group" role="group" aria-label="Sort requests">
+                                    <span class="admin-filter-heading">Sort by</span>
+                                    <button type="button" role="menuitemradio" aria-checked="false" data-request-sort="newest">Newest</button>
+                                    <button type="button" role="menuitemradio" aria-checked="true" data-request-sort="oldest">Oldest</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div id="usernameRequestsContainer" class="items-container" style="margin-top: 20px;">

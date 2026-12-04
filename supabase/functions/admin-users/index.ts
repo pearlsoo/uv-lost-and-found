@@ -1,9 +1,46 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+function jsonResponse(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+async function removeUserFiles(admin: SupabaseClient, userId: string) {
+  const buckets = ["avatars", "post-photos"];
+  const pathsByBucket = new Map<string, string[]>();
+
+  for (const bucket of buckets) {
+    const paths: string[] = [];
+    const pageSize = 1000;
+    let offset = 0;
+    while (true) {
+      const { data, error } = await admin.storage.from(bucket).list(userId, {
+        limit: pageSize,
+        offset,
+      });
+      if (error) throw new Error(`Unable to list ${bucket} files: ${error.message}`);
+      const files = data ?? [];
+      paths.push(...files.filter((file) => Boolean(file.id)).map((file) => `${userId}/${file.name}`));
+      if (files.length < pageSize) break;
+      offset += files.length;
+    }
+    pathsByBucket.set(bucket, paths);
+  }
+
+  for (const [bucket, paths] of pathsByBucket) {
+    for (let start = 0; start < paths.length; start += 100) {
+      const { error } = await admin.storage.from(bucket).remove(paths.slice(start, start + 100));
+      if (error) throw new Error(`Unable to remove ${bucket} files: ${error.message}`);
+    }
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -19,11 +56,75 @@ Deno.serve(async (req) => {
     global: { headers: { Authorization: authorization } },
   });
   const { data: callerData } = await caller.auth.getUser();
-  if (!callerData.user) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+  if (!callerData.user) return jsonResponse({ error: "Unauthorized" }, 401);
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return jsonResponse({ error: "A valid JSON request body is required" }, 400);
+  }
+
+  const action = body.action;
+  const admin = createClient(supabaseUrl, serviceRoleKey);
+
+  if (action === "delete_own_account") {
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!reason || reason.length > 1000 || !password) {
+      return jsonResponse({ error: "A reason and current password are required" }, 400);
+    }
+    if (!callerData.user.email) {
+      return jsonResponse({ error: "This account has no email address to verify" }, 400);
+    }
+
+    const verifier = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
+    const { data: verification, error: verificationError } = await verifier.auth.signInWithPassword({
+      email: callerData.user.email,
+      password,
+    });
+    if (verificationError || verification.user?.id !== callerData.user.id) {
+      return jsonResponse({ error: "The password you entered is incorrect" }, 401);
+    }
+
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("id,deleted_at")
+      .eq("id", callerData.user.id)
+      .maybeSingle();
+    if (profileError) return jsonResponse({ error: profileError.message }, 400);
+    if (!profile || profile.deleted_at) {
+      return jsonResponse({ error: "This account is already deleted or no longer exists" }, 409);
+    }
+    const { data: targetAdmin, error: targetAdminError } = await admin
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", callerData.user.id)
+      .maybeSingle();
+    if (targetAdminError) return jsonResponse({ error: targetAdminError.message }, 400);
+    if (targetAdmin) return jsonResponse({ error: "The designated admin account cannot be deleted" }, 403);
+
+    const { error: deleteError } = await admin.rpc("soft_delete_account", {
+      p_user_id: callerData.user.id,
+      p_deleted_by: callerData.user.id,
+      p_source: "OWNER",
+      p_reason: reason,
+    });
+    if (deleteError) return jsonResponse({ error: deleteError.message }, 400);
+
+    const warnings: string[] = [];
+    const { error: banError } = await admin.auth.admin.updateUserById(callerData.user.id, {
+      ban_duration: "876000h",
+    });
+    if (banError) warnings.push(`Auth sign-in blocking failed: ${banError.message}`);
+    try {
+      await removeUserFiles(admin, callerData.user.id);
+    } catch (error) {
+      warnings.push(error instanceof Error ? error.message : "Uploaded files could not be removed.");
+    }
+    return jsonResponse({ ok: true, deletionWarning: warnings.join(" ") });
   }
 
   const { data: adminRows, error: adminError } = await caller
@@ -31,89 +132,110 @@ Deno.serve(async (req) => {
     .select("user_id")
     .eq("user_id", callerData.user.id)
     .limit(1);
-
   if (adminError || !adminRows?.length) {
-    return new Response(JSON.stringify({ error: "Admin privileges required" }), {
-      status: 403,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return jsonResponse({ error: "Admin privileges required" }, 403);
   }
-
-  const body = await req.json();
-  const action = body.action;
-  const admin = createClient(supabaseUrl, serviceRoleKey);
 
   if (action === "reset_password") {
-    if (!body.userId || !body.password || body.password.length < 8) {
-      return new Response(JSON.stringify({ error: "A valid user ID and 8-character password are required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    const userId = typeof body.userId === "string" ? body.userId : "";
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!userId || password.length < 8) {
+      return jsonResponse({ error: "A valid user ID and 8-character password are required" }, 400);
     }
-    const { error } = await admin.auth.admin.updateUserById(body.userId, {
-      password: body.password,
+    const { data: target, error: targetError } = await admin
+      .from("profiles")
+      .select("deleted_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (targetError) return jsonResponse({ error: targetError.message }, 400);
+    if (!target || target.deleted_at) return jsonResponse({ error: "Deleted account passwords cannot be reset" }, 409);
+
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      password,
     });
-    if (error) {
-      return new Response(JSON.stringify({ error: error.message }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    await admin.from("password_reset_requests").update({
-      status: "APPROVED",
-      reviewed_at: new Date().toISOString(),
-      reviewed_by: callerData.user.id,
-    }).eq("user_id", body.userId).eq("status", "PENDING");
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    if (error) return jsonResponse({ error: error.message }, 400);
+    return jsonResponse({ ok: true });
   }
 
-  if (action === "delete_user") {
-    if (!body.userId) {
-      return new Response(JSON.stringify({ error: "User ID required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+  if (action === "soft_delete_user") {
+    const userId = typeof body.userId === "string" ? body.userId : "";
+    if (!userId || typeof body.reason !== "string") {
+      return jsonResponse({ error: "User ID and deletion reason are required" }, 400);
     }
-    const { error } = await admin.auth.admin.deleteUser(body.userId);
-    if (error) {
-      return new Response(JSON.stringify({ error: error.message }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    const reason = body.reason.trim();
+    if (!reason || reason.length > 1000) {
+      return jsonResponse({ error: "The deletion reason must be between 1 and 1000 characters" }, 400);
     }
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("id,deleted_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError) return jsonResponse({ error: profileError.message }, 400);
+    if (!profile || profile.deleted_at) return jsonResponse({ error: "Account is already deleted or no longer exists" }, 409);
+    const { data: targetAdmin, error: targetAdminError } = await admin
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (targetAdminError) return jsonResponse({ error: targetAdminError.message }, 400);
+    if (targetAdmin) return jsonResponse({ error: "The designated admin account cannot be deleted" }, 403);
+
+    const { error: deleteError } = await admin.rpc("soft_delete_account", {
+      p_user_id: userId,
+      p_deleted_by: callerData.user.id,
+      p_source: "ADMIN",
+      p_reason: reason,
     });
+    if (deleteError) return jsonResponse({ error: deleteError.message }, 400);
+
+    const warnings: string[] = [];
+    const { error: banError } = await admin.auth.admin.updateUserById(userId, {
+      ban_duration: "876000h",
+    });
+    if (banError) warnings.push(`Auth sign-in blocking failed: ${banError.message}`);
+    try {
+      await removeUserFiles(admin, userId);
+    } catch (error) {
+      warnings.push(error instanceof Error ? error.message : "Uploaded files could not be removed.");
+    }
+    return jsonResponse({ ok: true, deletionWarning: warnings.join(" ") });
   }
 
-  if (action === "disable_user") {
-    if (!body.userId) {
-      return new Response(JSON.stringify({ error: "User ID required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+  if (action === "permanently_delete_user") {
+    const userId = typeof body.userId === "string" ? body.userId : "";
+    if (!userId) return jsonResponse({ error: "User ID required" }, 400);
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("id,deleted_at")
+      .eq("id", userId)
+      .maybeSingle();
+    if (profileError) return jsonResponse({ error: profileError.message }, 400);
+    if (!profile || !profile.deleted_at) {
+      return jsonResponse({ error: "Only deleted accounts can be permanently deleted" }, 409);
     }
-    const { error } = await admin.auth.admin.updateUserById(body.userId, {
-      ban_duration: body.disabled ? "876000h" : "none",
+    const { data: adminAccount, error: targetAdminError } = await admin
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (targetAdminError) return jsonResponse({ error: targetAdminError.message }, 400);
+    if (adminAccount) return jsonResponse({ error: "The designated admin account cannot be deleted" }, 403);
+
+    try {
+      await removeUserFiles(admin, userId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Uploaded files could not be removed.";
+      return jsonResponse({ error: message }, 400);
+    }
+    const { error: reportsError } = await admin.rpc("purge_account_reports", {
+      p_user_id: userId,
     });
-    if (!error) {
-      await admin.from("profiles").update({ is_disabled: body.disabled }).eq("id", body.userId);
-    }
-    if (error) {
-      return new Response(JSON.stringify({ error: error.message }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    return new Response(JSON.stringify({ ok: true }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    if (reportsError) return jsonResponse({ error: reportsError.message }, 400);
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error) return jsonResponse({ error: error.message }, 400);
+    return jsonResponse({ ok: true });
   }
 
-  return new Response(JSON.stringify({ error: "Unknown action" }), {
-    status: 400,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+  return jsonResponse({ error: "Unknown action" }, 400);
 });

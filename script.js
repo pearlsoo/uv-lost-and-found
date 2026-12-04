@@ -120,7 +120,7 @@ function requestActionConfirmation(titleText, messageText, actionLabel = "Confir
     });
 }
 
-function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Submit", initialValue = "") {
+function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Submit", initialValue = "", inputType = "text") {
     const modal = document.getElementById("actionConfirmationModal");
     const field = document.getElementById("actionConfirmationInputField");
     const input = document.getElementById("actionConfirmationInput");
@@ -137,7 +137,8 @@ function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Sub
     field.style.display = "block";
     field.querySelector("label").textContent = fieldLabel;
     errorText.textContent = "";
-    input.type = "text";
+    input.type = inputType;
+    input.autocomplete = inputType === "password" ? "current-password" : "off";
     input.value = initialValue;
     if (toggle) toggle.hidden = true;
     confirmButton.textContent = actionLabel;
@@ -170,7 +171,7 @@ function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Sub
                 input.focus();
                 return;
             }
-            finish(input.value.trim());
+            finish(inputType === "password" ? input.value : input.value.trim());
         };
         const onBackdrop = event => {
             if (event.target === modal) finish(null);
@@ -230,6 +231,11 @@ async function requireAuth(requiredPage) {
     const state = await getSessionProfile();
     if (!state) {
         window.location.href = "index.html";
+        return null;
+    }
+    if (state.profile?.deleted_at) {
+        await supabaseClient.auth.signOut();
+        window.location.href = "index.html?accountDeleted=1";
         return null;
     }
     const { data: adminRows } = await supabaseClient
@@ -654,6 +660,17 @@ if (document.body.classList.contains("login-page")) {
             showMessage("Password reset instructions were sent to your email.", "Check your inbox");
         };
     });
+
+    if (initialAuthQueryParams.get("accountDeleted") === "1") {
+        showMessage(
+            initialAuthQueryParams.get("deletionWarning") === "1"
+                ? "Your account is deleted, but some security or file cleanup steps need admin attention."
+                : initialAuthQueryParams.get("signOutWarning") === "1"
+                    ? "Your account has been deleted. This browser could not end the session automatically; close it and contact the admin if you remain signed in."
+                    : "Your account has been deleted and cannot be restored.",
+            "Account deleted"
+        );
+    }
 }
 
 async function loadProfilePage(state) {
@@ -677,28 +694,34 @@ async function loadProfilePage(state) {
     document.getElementById("feedUserAvatar").innerHTML = avatarMarkup;
 }
 
-function renderPostComment(comment, comments, currentUserId) {
-    const authorName = comment.author?.full_name || comment.author?.username || "User";
-    const isOwner = comment.author_id === currentUserId;
+function renderPostComment(comment, comments, currentUserId, postDeleted = false) {
+    const authorDeleted = Boolean(comment.author?.deleted_at);
+    const authorName = authorDeleted
+        ? "Deleted account"
+        : comment.author?.full_name || comment.author?.username || "User";
+    const isOwner = !authorDeleted && comment.author_id === currentUserId;
     const replies = comments.filter(reply => reply.parent_comment_id === comment.id);
     const showAllReplies = expandedCommentReplies.has(comment.id);
     const visibleReplies = showAllReplies ? replies : replies.slice(0, 3);
+    const deletedText = comment.parent_comment_id
+        ? "This reply was deleted because the account no longer exists."
+        : "This comment was deleted because the account no longer exists.";
     return `
       <article class="comment-item-card" data-comment-id="${escapeHtml(comment.id)}">
         <div class="comment-content">
           <strong>${escapeHtml(authorName)}</strong>
-          <p>${escapeHtml(comment.text)}</p>
+          <p${authorDeleted ? ' class="deleted-content-placeholder"' : ""}>${escapeHtml(authorDeleted ? deletedText : comment.text)}</p>
           <time>${escapeHtml(new Date(comment.created_at).toLocaleString())}</time>
         </div>
-        <div class="comment-actions">
-          ${isOwner ? `<button type="button" data-action="edit-comment">Edit</button><button type="button" data-action="delete-comment">Delete</button>` : `<button type="button" data-action="report-comment">Report</button>`}
+        ${postDeleted ? "" : `<div class="comment-actions">
+          ${authorDeleted ? "" : isOwner ? `<button type="button" data-action="edit-comment">Edit</button><button type="button" data-action="delete-comment">Delete</button>` : `<button type="button" data-action="report-comment">Report</button>`}
           <button type="button" data-action="reply-comment">Reply</button>
         </div>
         <div class="comment-input-box" data-reply-form hidden>
           <input type="text" data-reply-input maxlength="5000" placeholder="Write a reply..." class="profile-input-field">
           <button type="button" class="primary-button" data-action="send-reply">Send</button>
-        </div>
-        ${replies.length ? `<div class="comment-replies">${visibleReplies.map(reply => renderPostComment(reply, comments, currentUserId)).join("")}
+        </div>`}
+        ${replies.length ? `<div class="comment-replies">${visibleReplies.map(reply => renderPostComment(reply, comments, currentUserId, postDeleted)).join("")}
           ${replies.length > 3 && !showAllReplies ? `<button type="button" class="comment-replies-toggle" data-action="show-more-replies">View ${replies.length - 3} more replies</button>` : ""}</div>` : ""}
       </article>`;
 }
@@ -709,7 +732,7 @@ async function loadPosts(state) {
     const filter = document.querySelector(".filter-pill.active")?.dataset.filter || "ALL";
     let query = supabaseClient
         .from("lost_found_posts")
-        .select("*, owner:profiles(id,username,full_name,avatar_path), comments:post_comments(*,author:profiles(username,full_name)), photos:post_photos(*)")
+        .select("*, owner:profiles(id,username,full_name,avatar_path,deleted_at), comments:post_comments(*,author:profiles(id,username,full_name,deleted_at)), photos:post_photos(*)")
         .order("created_at", { ascending: false });
     if (filter !== "ALL") query = query.eq("status", filter);
     const { data: posts, error } = await query;
@@ -731,7 +754,8 @@ async function loadPosts(state) {
     });
     container.innerHTML = shown.length ? shown.map(post => {
         const ownerId = post.owner_id;
-        const photos = (post.photos || [])
+        const ownerDeleted = Boolean(post.owner?.deleted_at);
+        const photos = (ownerDeleted ? [] : post.photos || [])
             .slice()
             .sort((a, b) => a.sort_order - b.sort_order)
             .map(photo => supabaseClient.storage.from("post-photos").getPublicUrl(photo.storage_path).data.publicUrl);
@@ -743,33 +767,35 @@ async function loadPosts(state) {
         return `
         <article class="item-card" data-post-id="${post.id}">
           <div class="item-card-top-header">
-            <div><h4>${escapeHtml(post.owner?.full_name || post.owner?.username)}</h4>
+            <div><h4>${ownerDeleted ? "Deleted account" : escapeHtml(post.owner?.full_name || post.owner?.username)}</h4>
               <span class="post-date-meta">${escapeHtml(new Date(post.created_at).toLocaleString())}</span></div>
-            <span class="status-badge ${post.status === "RESOLVED" ? "badge-resolved" : "badge-active"}">${post.status}</span>
+            <span class="status-badge ${ownerDeleted || post.status === "RESOLVED" ? "badge-resolved" : "badge-active"}">${ownerDeleted ? "Deleted" : post.status}</span>
           </div>
-          <h3><strong>${escapeHtml(post.post_type)}:</strong> ${escapeHtml(post.name)}</h3>
+          ${ownerDeleted
+        ? `<p class="deleted-content-placeholder">This post was deleted because the account no longer exists.</p>`
+        : `<h3><strong>${escapeHtml(post.post_type)}:</strong> ${escapeHtml(post.name)}</h3>
           ${post.location ? `<p><strong>Location:</strong> ${escapeHtml(post.location)}</p>` : ""}
           ${post.event_date ? `<p><strong>Date lost/found:</strong> ${escapeHtml(post.event_date)}</p>` : ""}
-          ${post.description ? `<p><strong>Description:</strong> ${escapeHtml(post.description)}</p>` : ""}
+          ${post.description ? `<p><strong>Description:</strong> ${escapeHtml(post.description)}</p>` : ""}`}
           ${photos.length ? `<div class="post-photo-gallery">${photos.map((url, index) => `
             <button type="button" class="post-photo-preview" data-action="view-photo" data-photo-index="${index}" aria-label="View photo ${index + 1} of ${photos.length}">
               <img src="${escapeHtml(url)}" alt="Photo ${index + 1} for ${escapeHtml(post.name)}">
             </button>`).join("")}</div>` : ""}
-          <div class="item-card-actions">
+          ${ownerDeleted ? "" : `<div class="item-card-actions">
             ${ownerId === state.session.user.id ? `
               ${post.edit_count < 1 ? `<button class="icon-action-btn" data-action="edit-post">Edit</button>` : ""}
               <button class="icon-action-btn" data-action="toggle-post">${post.status === "ACTIVE" ? "Resolve" : "Reopen"}</button>
               <button class="icon-action-btn" data-action="delete-post">Delete</button>` :
               `<button class="icon-action-btn" data-action="report-post">Report</button>`}
-          </div>
+          </div>`}
           <div class="comments-section-container">
             <p class="comment-count">${comments.length} ${comments.length === 1 ? "comment" : "comments"}</p>
-            ${visibleComments.map(comment => renderPostComment(comment, comments, state.session.user.id)).join("")}
+            ${visibleComments.map(comment => renderPostComment(comment, comments, state.session.user.id, ownerDeleted)).join("")}
             ${topLevelComments.length > 5 && !showAllComments ? `<button type="button" class="comment-replies-toggle" data-action="show-more-comments">View ${topLevelComments.length - 5} more comments</button>` : ""}
-            <div class="comment-input-box">
+            ${ownerDeleted ? "" : `<div class="comment-input-box">
               <input type="text" data-comment-input maxlength="5000" placeholder="Write a comment..." class="profile-input-field">
               <button class="primary-button" data-action="add-comment">Send</button>
-            </div>
+            </div>`}
           </div>
         </article>`}).join("") :
         `<div class="no-items"><p>No posts found under this filter.</p></div>`;
@@ -991,6 +1017,59 @@ async function initDashboard() {
         const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
         showMessage(error ? error.message : "Password updated successfully!", error ? "Error" : "Success");
         if (!error) event.target.reset();
+    });
+
+    document.getElementById("deleteAccountBtn")?.addEventListener("click", async event => {
+        const deleteButton = event.currentTarget;
+        const reason = await requestTextInput(
+            "Delete your account",
+            "Please tell us why you are deleting your account.",
+            "Reason for deletion",
+            "Next"
+        );
+        if (!reason) return;
+
+        const consequencesConfirmed = await requestActionConfirmation(
+            "Before you proceed",
+            "After deletion:\n1. You will no longer be able to sign in or restore this account.\n2. Your posts, comments, and replies will remain in their original places, but their text and photos will be removed and replaced with a gray notice.\n3. Pending requests and claims will be canceled.\n4. Only the admin can review your deletion reason.",
+            "Proceed"
+        );
+        if (!consequencesConfirmed) return;
+
+        const password = await requestTextInput(
+            "Verify your password",
+            "Enter your current password to continue.",
+            "Current password",
+            "Verify",
+            "",
+            "password"
+        );
+        if (password === null) return;
+
+        const finalConfirmation = await requestActionConfirmation(
+            "Final confirmation",
+            "This is permanent. Delete your account now?",
+            "Delete Account"
+        );
+        if (!finalConfirmation) return;
+
+        deleteButton.disabled = true;
+        const { data, error } = await supabaseClient.functions.invoke("admin-users", {
+            body: { action: "delete_own_account", reason, password }
+        });
+        if (error) {
+            deleteButton.disabled = false;
+            showMessage(error.message, "Account deletion failed");
+            return;
+        }
+
+        const { error: signOutError } = await supabaseClient.auth.signOut();
+        if (signOutError) console.error("The account was deleted, but sign-out failed:", signOutError);
+        const destination = new URL("index.html", window.location.href);
+        destination.searchParams.set("accountDeleted", "1");
+        if (data?.deletionWarning) destination.searchParams.set("deletionWarning", "1");
+        if (signOutError) destination.searchParams.set("signOutWarning", "1");
+        window.location.assign(destination.href);
     });
 
     document.getElementById("requestUsernameBtn")?.addEventListener("click", async () => {
@@ -1497,6 +1576,12 @@ async function initDashboard() {
         const entry = event.target.closest("[data-notification-id][data-post-id]");
         if (!entry || !entry.dataset.postId) return;
         document.getElementById("notificationsModal").style.display = "none";
+        const allPostsFilter = document.querySelector('.filter-pill[data-filter="ALL"]');
+        if (allPostsFilter) {
+            document.querySelectorAll(".filter-pill").forEach(button => button.classList.toggle("active", button === allPostsFilter));
+        }
+        const feedSearch = document.getElementById("searchInput");
+        if (feedSearch) feedSearch.value = "";
         if (entry.dataset.commentId) {
             expandedPostComments.add(entry.dataset.postId);
             let currentCommentId = entry.dataset.commentId;
@@ -1511,8 +1596,8 @@ async function initDashboard() {
                 expandedCommentReplies.add(comment.parent_comment_id);
                 currentCommentId = comment.parent_comment_id;
             }
-            await loadPosts(state);
         }
+        await loadPosts(state);
         showDashboardView("home");
         window.setTimeout(() => {
             const postCard = Array.from(document.querySelectorAll(".item-card[data-post-id]"))
@@ -1544,63 +1629,172 @@ async function initAdmin() {
     if (!state) return;
     document.getElementById("adminLogoutButton")?.addEventListener("click", logout);
     let accountSearch = "";
+    let accountRoleFilter = "ALL";
+    let accountStatusFilter = "ALL";
+    let accountSort = "newest";
     let usernameRequestSearch = "";
+    let usernameRequestRole = "ALL";
+    let usernameRequestSort = "oldest";
     let reportFilter = "POST";
     let reportSort = "newest";
     let loadedReports = [];
 
+    async function reloadAccountManagement() {
+        await loadAccounts();
+        await loadPasswordRequests();
+    }
+
     async function loadAccounts() {
         const container = document.getElementById("adminAccountsContainer");
-        const { data: profiles, error } = await supabaseClient.from("profiles").select("*").order("created_at");
+        const { data: profiles, error } = await supabaseClient
+            .from("profiles")
+            .select("*");
         if (error) {
             container.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
             return;
         }
-        const filteredProfiles = profiles.filter(profile =>
+        const deletedProfiles = (profiles || []).filter(profile => profile.deleted_at);
+        const deletionReasons = new Map();
+        if (deletedProfiles.length) {
+            const { data: auditRows, error: auditError } = await supabaseClient
+                .from("account_deletion_audit")
+                .select("user_id,source,reason,created_at")
+                .in("user_id", deletedProfiles.map(profile => profile.id));
+            if (auditError) {
+                container.innerHTML = `<p>${escapeHtml(auditError.message)}</p>`;
+                return;
+            }
+            (auditRows || []).forEach(row => deletionReasons.set(row.user_id, row));
+        }
+        const sortedProfiles = (profiles || []).slice().sort((a, b) => {
+            const aDeleted = Boolean(a.deleted_at);
+            const bDeleted = Boolean(b.deleted_at);
+            if (aDeleted !== bDeleted) return aDeleted ? 1 : -1;
+            const createdDifference = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+            return accountSort === "oldest" ? createdDifference : -createdDifference;
+        });
+        const normalizedSearch = accountSearch.toLowerCase().trim();
+        const filteredProfiles = sortedProfiles.filter(profile => {
+            const isDeleted = Boolean(profile.deleted_at);
+            return (
+            (accountRoleFilter === "ALL" || profile.role === accountRoleFilter) &&
+            (accountStatusFilter === "ALL" ||
+                (accountStatusFilter === "DELETED") === isDeleted) &&
             [profile.full_name, profile.username, profile.email, profile.role]
-                .some(value => String(value || "").toLowerCase().includes(accountSearch.toLowerCase().trim()))
-        );
+                .some(value => String(value || "").toLowerCase().includes(normalizedSearch))
+            );
+        });
         container.innerHTML = `
-          <div class="search-box reported-search-box" style="margin-bottom:16px">
-            <span class="search-icon" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            </span>
-            <input type="search" id="adminAccountSearch" placeholder="Search accounts..." aria-label="Search accounts">
+          <div class="reported-search-controls" style="margin-bottom:16px">
+            <div class="search-box reported-search-box">
+              <span class="search-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              </span>
+              <input type="search" id="adminAccountSearch" placeholder="Search accounts..." aria-label="Search accounts">
+            </div>
+            <div class="report-sort-control">
+              <button type="button" id="accountFilterButton" class="report-sort-button" aria-label="Filter user accounts" aria-haspopup="menu" aria-expanded="false" aria-controls="accountFilterMenu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z"></path>
+                </svg>
+              </button>
+              <div id="accountFilterMenu" class="report-sort-menu account-filter-menu" role="menu" hidden>
+                <div class="admin-filter-group" role="group" aria-label="Filter by role">
+                  <span class="admin-filter-heading">Role</span>
+                  <button type="button" role="menuitemradio" aria-checked="${accountRoleFilter === "ALL"}" data-account-role-filter="ALL">All roles</button>
+                  <button type="button" role="menuitemradio" aria-checked="${accountRoleFilter === "Student"}" data-account-role-filter="Student">Students</button>
+                  <button type="button" role="menuitemradio" aria-checked="${accountRoleFilter === "Faculty"}" data-account-role-filter="Faculty">Faculty</button>
+                  <button type="button" role="menuitemradio" aria-checked="${accountRoleFilter === "Staff"}" data-account-role-filter="Staff">Staff</button>
+                </div>
+                <div class="admin-filter-group" role="group" aria-label="Filter by account status">
+                  <span class="admin-filter-heading">Account status</span>
+                  <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "ALL"}" data-account-status-filter="ALL">All statuses</button>
+                  <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "ACTIVE"}" data-account-status-filter="ACTIVE">Active</button>
+                  <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "DELETED"}" data-account-status-filter="DELETED">Deleted</button>
+                </div>
+                <div class="admin-filter-group" role="group" aria-label="Sort accounts">
+                  <span class="admin-filter-heading">Sort by</span>
+                  <button type="button" role="menuitemradio" aria-checked="${accountSort === "newest"}" data-account-sort="newest">Newest</button>
+                  <button type="button" role="menuitemradio" aria-checked="${accountSort === "oldest"}" data-account-sort="oldest">Oldest</button>
+                </div>
+              </div>
+            </div>
           </div>
-          ${filteredProfiles.length ? filteredProfiles.map(profile => `
-            <article class="item-card" data-user-id="${profile.id}" data-disabled="${profile.is_disabled ? "true" : "false"}">
-                <span class="status-badge">${escapeHtml(profile.role)}${profile.is_disabled ? " Â· Disabled" : ""}</span>
+          ${filteredProfiles.length ? filteredProfiles.map(profile => {
+            const isDeleted = Boolean(profile.deleted_at);
+            const isCurrentAdmin = profile.id === state.session.user.id;
+            const deletionRecord = deletionReasons.get(profile.id);
+            return `
+            <article class="item-card" data-user-id="${profile.id}" data-deleted="${isDeleted ? "true" : "false"}">
+                <span class="status-badge ${isDeleted ? "badge-resolved" : "badge-active"}">${escapeHtml(profile.role)}${isDeleted ? " · Deleted" : " · Active"}</span>
                 <h3>${escapeHtml(profile.full_name || profile.username)}</h3>
                 <p><strong>Username / ID:</strong> ${escapeHtml(profile.username)}</p>
                 <p><strong>Email:</strong> ${escapeHtml(profile.email || "")}</p>
+                ${deletionRecord ? `<p><strong>Deleted by:</strong> ${deletionRecord.source === "OWNER" ? "Account owner" : "Admin"}</p>
+                <p><strong>Deletion reason (admin only):</strong> ${escapeHtml(deletionRecord.reason)}</p>` : ""}
                 <div class="admin-actions">
-                  <button class="primary-button" data-admin-action="reset-password">Reset Password</button>
-                  <button class="delete-button" data-admin-action="disable-user">${profile.is_disabled ? "Enable" : "Disable"}</button>
-                  <button class="delete-button" data-admin-action="delete-user">Delete Account</button>
+                  ${isDeleted
+                    ? isCurrentAdmin ? "" : `<button class="delete-button" data-admin-action="permanent-delete-user">Permanently Delete</button>`
+                    : `<button class="primary-button" data-admin-action="reset-password">Reset Password</button>${isCurrentAdmin ? "" : `<button class="delete-button" data-admin-action="soft-delete-user">Delete Account</button>`}`}
                 </div>
-            </article>`).join("") : `<div class="no-items"><p>No matching accounts.</p></div>`}`;
+            </article>`;
+          }).join("") : `<div class="no-items"><p>No matching accounts.</p></div>`}`;
         const searchInput = document.getElementById("adminAccountSearch");
         searchInput.value = accountSearch;
         searchInput.addEventListener("input", async () => {
             accountSearch = searchInput.value;
-            await loadAccounts();
-            await loadPasswordRequests();
+            await reloadAccountManagement();
         });
+
+        const accountFilterButton = document.getElementById("accountFilterButton");
+        const accountFilterMenu = document.getElementById("accountFilterMenu");
+        accountFilterButton.addEventListener("click", () => {
+            accountFilterMenu.hidden = !accountFilterMenu.hidden;
+            accountFilterButton.setAttribute("aria-expanded", String(!accountFilterMenu.hidden));
+        });
+        accountFilterMenu.querySelectorAll("[data-account-role-filter]").forEach(option => option.addEventListener("click", async () => {
+            accountRoleFilter = option.dataset.accountRoleFilter;
+            accountFilterMenu.querySelectorAll("[data-account-role-filter]").forEach(item =>
+                item.setAttribute("aria-checked", String(item === option))
+            );
+            accountFilterMenu.hidden = true;
+            accountFilterButton.setAttribute("aria-expanded", "false");
+            await reloadAccountManagement();
+        }));
+        accountFilterMenu.querySelectorAll("[data-account-status-filter]").forEach(option => option.addEventListener("click", async () => {
+            accountStatusFilter = option.dataset.accountStatusFilter;
+            accountFilterMenu.querySelectorAll("[data-account-status-filter]").forEach(item =>
+                item.setAttribute("aria-checked", String(item === option))
+            );
+            accountFilterMenu.hidden = true;
+            accountFilterButton.setAttribute("aria-expanded", "false");
+            await reloadAccountManagement();
+        }));
+        accountFilterMenu.querySelectorAll("[data-account-sort]").forEach(option => option.addEventListener("click", async () => {
+            accountSort = option.dataset.accountSort;
+            accountFilterMenu.querySelectorAll("[data-account-sort]").forEach(item =>
+                item.setAttribute("aria-checked", String(item === option))
+            );
+            accountFilterMenu.hidden = true;
+            accountFilterButton.setAttribute("aria-expanded", "false");
+            await reloadAccountManagement();
+        }));
     }
 
     async function loadUsernameRequests() {
         const container = document.getElementById("usernameRequestsContainer");
         const { data, error } = await supabaseClient
             .from("username_change_requests")
-            .select("*, user:profiles!username_change_requests_user_id_fkey(full_name,username)")
+            .select("*, user:profiles!username_change_requests_user_id_fkey(full_name,username,role)")
             .eq("status", "PENDING")
-            .order("requested_at");
+            .order("requested_at", { ascending: usernameRequestSort === "oldest" });
         if (error) {
             container.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
             return;
         }
         const filteredRequests = (data || []).filter(request =>
-            [request.user?.full_name, request.current_username, request.requested_username]
+            (usernameRequestRole === "ALL" || request.user?.role === usernameRequestRole) &&
+            [request.user?.full_name, request.user?.role, request.current_username, request.requested_username]
                 .some(value => String(value || "").toLowerCase().includes(usernameRequestSearch.toLowerCase().trim()))
         );
         document.getElementById("usernameReqCount").textContent = `(${filteredRequests.length})`;
@@ -1621,7 +1815,7 @@ async function initAdmin() {
         const container = document.getElementById("adminAccountsContainer");
         const { data, error } = await supabaseClient
             .from("password_reset_requests")
-            .select("*, user:profiles!password_reset_requests_user_id_fkey(id,username,full_name)")
+            .select("*, user:profiles!password_reset_requests_user_id_fkey(id,username,full_name,role,deleted_at)")
             .eq("status", "PENDING")
             .order("requested_at");
         if (error) {
@@ -1629,7 +1823,11 @@ async function initAdmin() {
             return;
         }
         const filteredRequests = (data || []).filter(request =>
-            [request.user?.username, request.user?.full_name, request.requested_at]
+            !request.user?.deleted_at &&
+            (accountRoleFilter === "ALL" || request.user?.role === accountRoleFilter) &&
+            (accountStatusFilter === "ALL" ||
+                (accountStatusFilter === "DELETED") === Boolean(request.user?.deleted_at)) &&
+            [request.user?.username, request.user?.full_name, request.user?.role, request.requested_at]
                 .some(value => String(value || "").toLowerCase().includes(accountSearch.toLowerCase().trim()))
         );
         if (filteredRequests.length) {
@@ -1802,6 +2000,30 @@ async function initAdmin() {
         usernameRequestSearch = event.target.value;
         loadUsernameRequests();
     });
+    const usernameRequestFilterButton = document.getElementById("usernameRequestFilterButton");
+    const usernameRequestFilterMenu = document.getElementById("usernameRequestFilterMenu");
+    usernameRequestFilterButton?.addEventListener("click", () => {
+        usernameRequestFilterMenu.hidden = !usernameRequestFilterMenu.hidden;
+        usernameRequestFilterButton.setAttribute("aria-expanded", String(!usernameRequestFilterMenu.hidden));
+    });
+    usernameRequestFilterMenu?.querySelectorAll("[data-request-role-filter]").forEach(option => option.addEventListener("click", () => {
+        usernameRequestRole = option.dataset.requestRoleFilter;
+        usernameRequestFilterMenu.querySelectorAll("[data-request-role-filter]").forEach(item =>
+            item.setAttribute("aria-checked", String(item === option))
+        );
+        usernameRequestFilterMenu.hidden = true;
+        usernameRequestFilterButton.setAttribute("aria-expanded", "false");
+        loadUsernameRequests();
+    }));
+    usernameRequestFilterMenu?.querySelectorAll("[data-request-sort]").forEach(option => option.addEventListener("click", () => {
+        usernameRequestSort = option.dataset.requestSort;
+        usernameRequestFilterMenu.querySelectorAll("[data-request-sort]").forEach(item =>
+            item.setAttribute("aria-checked", String(item === option))
+        );
+        usernameRequestFilterMenu.hidden = true;
+        usernameRequestFilterButton.setAttribute("aria-expanded", "false");
+        loadUsernameRequests();
+    }));
     const reportSearchInput = document.getElementById("adminSearchInput");
     reportSearchInput?.addEventListener("input", loadReports);
     const reportTabs = [
@@ -1860,31 +2082,51 @@ async function initAdmin() {
                 const { error: requestError } = await supabaseClient.from("password_reset_requests").update({
                     status: "APPROVED", reviewed_at: new Date().toISOString(), reviewed_by: state.session.user.id
                 }).eq("user_id", userId).eq("status", "PENDING");
-                if (requestError) showMessage(requestError.message, "Password reset request update failed");
+                if (requestError) {
+                    showMessage(requestError.message, "Password reset request update failed");
+                    return;
+                }
             }
             showMessage("Temporary password assigned.", "Password reset");
         }
-        if (action === "disable-user") {
-            const currentlyDisabled = card.dataset.disabled === "true";
-            const { error } = await supabaseClient.functions.invoke("admin-users", {
-                body: { action: "disable_user", userId, disabled: !currentlyDisabled }
+        if (action === "soft-delete-user") {
+            const reason = await requestTextInput(
+                "Delete account",
+                "Enter the reason for deleting this account. The reason is visible only to the admin.",
+                "Reason for deletion",
+                "Next"
+            );
+            if (!reason) return;
+            if (!await requestActionConfirmation(
+                "Confirm account deletion",
+                "This account will be permanently unable to sign in or be restored. Its posts, comments, and replies will remain as placeholders.",
+                "Delete Account"
+            )) return;
+            const { data, error } = await supabaseClient.functions.invoke("admin-users", {
+                body: { action: "soft_delete_user", userId, reason }
             });
             if (error) {
                 showMessage(error.message, "Account update failed");
                 return;
             }
-            showMessage("Account status updated.");
+            showMessage(data?.deletionWarning
+                ? `The account is marked Deleted, but cleanup needs attention: ${data.deletionWarning}`
+                : "The account is marked Deleted and cannot be restored.");
         }
-        if (action === "delete-user") {
-            if (!await requestActionConfirmation("Delete account", "Delete this account permanently?", "Delete Account")) return;
+        if (action === "permanent-delete-user") {
+            if (!await requestActionConfirmation(
+                "Permanently delete account",
+                "This permanently removes the account, its posts and comments, related records, and uploaded files from Supabase. This cannot be undone.",
+                "Permanently Delete"
+            )) return;
             const { error } = await supabaseClient.functions.invoke("admin-users", {
-                body: { action: "delete_user", userId }
+                body: { action: "permanently_delete_user", userId }
             });
             if (error) {
-                showMessage(error.message, "Account deletion failed");
+                showMessage(error.message, "Permanent deletion failed");
                 return;
             }
-            showMessage("Account deleted.");
+            showMessage("The account and its related data were permanently deleted.");
         }
         if (action === "dismiss-reset") {
             const { error } = await supabaseClient.from("password_reset_requests").update({
