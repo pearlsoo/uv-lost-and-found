@@ -3,7 +3,7 @@ const initialAuthHashParams = new URLSearchParams(initialAuthHash.replace(/^#/, 
 const initialAuthQueryParams = new URLSearchParams(window.location.search);
 const initialRecoveryLinkDetected =
     initialAuthHashParams.get("type") === "recovery" ||
-    initialAuthHashParams.has("access_token");
+    initialAuthQueryParams.get("type") === "recovery";
 const initialSignupConfirmationDetected =
     initialAuthHashParams.get("type") === "signup" ||
     initialAuthQueryParams.get("type") === "signup";
@@ -64,6 +64,7 @@ function addPasswordVisibilityToggle(input) {
 document.querySelectorAll('input[type="password"]').forEach(addPasswordVisibilityToggle);
 
 let loginMessageAction = null;
+let loginMessageLinkAction = null;
 
 function hideResetEmailField() {
     const field = document.getElementById("resetEmailField");
@@ -81,6 +82,8 @@ function showMessage(message, title = "Notice") {
     const titleEl = document.getElementById("loginMessageTitle");
     if (modal && text) {
         loginMessageAction = null;
+        loginMessageLinkAction = null;
+        document.getElementById("loginMessageActionLink").hidden = true;
         titleEl.textContent = title;
         text.textContent = message;
         hideResetEmailField();
@@ -92,6 +95,29 @@ function showMessage(message, title = "Notice") {
     }
     alert(message);
 }
+
+function showMessageWithActionLink(message, title, linkLabel, action) {
+    showMessage(message, title);
+    const link = document.getElementById("loginMessageActionLink");
+    link.textContent = linkLabel;
+    link.hidden = false;
+    loginMessageLinkAction = action;
+}
+
+document.getElementById("loginMessageActionLink")?.addEventListener("click", async event => {
+    event.preventDefault();
+    if (!loginMessageLinkAction) return;
+    const action = loginMessageLinkAction;
+    const link = event.currentTarget;
+    link.disabled = true;
+    try {
+        await action();
+    } catch (error) {
+        showMessage(error instanceof Error ? error.message : "Unable to resend the confirmation email.", "Unable to resend confirmation");
+    } finally {
+        link.disabled = false;
+    }
+});
 
 function requestActionConfirmation(titleText, messageText, actionLabel = "Confirm") {
     const modal = document.getElementById("actionConfirmationModal");
@@ -227,6 +253,22 @@ document.getElementById("loginMessageModal")?.addEventListener("click", event =>
         event.currentTarget.style.display = "none";
     }
 });
+
+function showEmailNotConfirmed(email) {
+    showMessageWithActionLink(
+        "Your email address has not been confirmed. Please check your email for the confirmation link.",
+        "Email not verified",
+        "Resend confirmation link",
+        async () => {
+            const { error } = await supabaseClient.auth.resend({ type: "signup", email });
+            if (error) {
+                showMessage(error.message, "Unable to resend confirmation");
+                return;
+            }
+            showMessage(`A new confirmation link was sent to ${email}.`, "Confirmation email sent");
+        }
+    );
+}
 
 async function getSessionProfile() {
     const { data: { session } } = await supabaseClient.auth.getSession();
@@ -506,7 +548,7 @@ if (document.body.classList.contains("login-page")) {
         const params = new URLSearchParams(hash);
         return initialRecoveryLinkDetected ||
             params.get("type") === "recovery" ||
-            params.has("access_token");
+            initialAuthQueryParams.get("type") === "recovery";
     }
 
     let signupConfirmationHandled = false;
@@ -515,7 +557,7 @@ if (document.body.classList.contains("login-page")) {
         signupConfirmationHandled = true;
         const email = session.user.email || "Your email";
         clearAuthUrl();
-        showMessage(`${email} is verified. You may now log in.`, "Email verified");
+        showMessage("Your email has been confirmed. You can log in now.", "Email confirmed");
         window.setTimeout(() => {
             supabaseClient.auth.signOut().then(({ error }) => {
                 if (error) console.error("Unable to end the confirmation session:", error);
@@ -659,7 +701,7 @@ if (document.body.classList.contains("login-page")) {
             const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
             if (error) {
                 if (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message)) {
-                    showMessage(`Verify ${email} before you can log in. Check your inbox for the confirmation link.`, "Email not verified");
+                    showEmailNotConfirmed(email);
                     return;
                 }
                 showMessage(error.message, "Login failed");
@@ -709,7 +751,7 @@ if (document.body.classList.contains("login-page")) {
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
         if (error) {
             if (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message)) {
-                showMessage(`Verify ${email} before you can log in. Check your inbox for the confirmation link.`, "Email not verified");
+                showEmailNotConfirmed(email);
                 return;
             }
             showMessage(error.message, "Login failed");
@@ -757,7 +799,6 @@ if (document.body.classList.contains("login-page")) {
             return;
         }
 
-        let photoUploadMessage = "";
         if (profilePicture && data.session && data.user) {
             const extension = profilePicture.type === "image/jpeg" ? "jpg" : profilePicture.type.split("/")[1];
             const path = `${data.user.id}/avatar-${Date.now()}.${extension}`;
@@ -765,7 +806,6 @@ if (document.body.classList.contains("login-page")) {
                 .from("avatars")
                 .upload(path, profilePicture);
             if (uploadError) {
-                photoUploadMessage = " The account was created, but the picture could not be uploaded. You can add it later from your profile.";
                 console.error("Unable to upload registration profile picture:", uploadError);
             } else {
                 const { error: profileError } = await supabaseClient
@@ -773,15 +813,12 @@ if (document.body.classList.contains("login-page")) {
                     .update({ avatar_path: path })
                     .eq("id", data.user.id);
                 if (profileError) {
-                    photoUploadMessage = " The account was created, but the picture could not be saved to your profile. You can add it later from your profile.";
                     console.error("Unable to save registration profile picture:", profileError);
                 }
             }
-        } else if (profilePicture) {
-            photoUploadMessage = " After confirming your email and logging in, add the picture from your profile.";
         }
 
-        showMessage(`Account created. Check ${email} for the confirmation link, then return here to log in.${photoUploadMessage}`, "Confirm your email");
+        showMessage(`Check ${email} for the confirmation link.`, "Confirm your email");
         event.target.reset();
         clearRegistrationPhotoPreview();
         registrationFields.forEach(input => {

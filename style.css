@@ -957,6 +957,24 @@ body {
     outline-offset: 2px;
 }
 
+.login-message-action-link {
+    display: block;
+    margin: -8px 0 18px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #078746;
+    font: inherit;
+    font-weight: bold;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.login-message-action-link:focus-visible {
+    outline: 2px solid #65e996;
+    outline-offset: 2px;
+}
+
 .login-message-field {
     margin: 0 0 18px;
 }
