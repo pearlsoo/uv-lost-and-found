@@ -9,15 +9,14 @@
 }
 
 html {
-    scroll-behavior: smooth;
-    overflow-x: hidden;
+    scroll-behavior: auto;
+    overflow-x: auto;
 }
 
 body {
     min-height: 100vh;
     color: #173b29;
     font-size: 14px;
-    overflow-x: hidden;
     background: radial-gradient(circle at 10% 10%, rgba(64, 180, 112, 0.12), transparent 30%),
                 radial-gradient(circle at 90% 80%, rgba(23, 107, 67, 0.10), transparent 35%),
                 #f7f6ed;
@@ -28,14 +27,13 @@ body {
 ========================================================= */
 .login-page {
     position: relative;
-    height: 100vh;
     min-height: 100vh;
+    min-height: 100svh;
     width: 100%;
     display: flex;
     justify-content: center;
     align-items: flex-start;
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow-x: clip;
     padding: 30px 20px 20px 20px; /* Tight top and bottom padding */
     background: radial-gradient(circle at 15% 20%, rgba(35, 183, 103, 0.16), transparent 30%),
                 radial-gradient(circle at 85% 80%, rgba(9, 91, 51, 0.15), transparent 35%),
@@ -43,8 +41,7 @@ body {
 }
 
 .login-page.registration-mode {
-    height: auto;
-    overflow-y: auto;
+    min-height: 100svh;
 }
 
 .login-container {
@@ -220,11 +217,16 @@ body {
 }
 
 .form-group.has-password-visibility-toggle,
-.action-confirmation-input-field.has-password-visibility-toggle {
+.action-confirmation-input-field.has-password-visibility-toggle,
+.login-message-field.has-password-visibility-toggle {
     position: relative;
 }
 
 .form-group.has-password-visibility-toggle .password-visibility-toggle {
+    top: calc(50% + 7px);
+}
+
+.login-message-field.has-password-visibility-toggle .password-visibility-toggle {
     top: calc(50% + 7px);
 }
 
@@ -233,7 +235,8 @@ body {
 }
 
 .form-group.has-password-visibility-toggle input,
-.action-confirmation-input-field.has-password-visibility-toggle input {
+.action-confirmation-input-field.has-password-visibility-toggle input,
+.login-message-field.has-password-visibility-toggle input {
     padding-right: 48px;
 }
 
@@ -242,41 +245,115 @@ body {
     height: 19px;
 }
 
-.password-visibility-toggle:focus-visible,
-.registration-photo-delete:focus-visible {
+.password-visibility-toggle:focus-visible {
     outline: 2px solid #1eae64;
     outline-offset: 2px;
 }
 
-.registration-photo-frame {
-    position: relative;
-    width: 90px;
-    height: 90px;
+.registration-photo-label {
+    display: block;
+    margin-bottom: 8px;
+    color: #294a36;
+    font-size: 13px;
+    font-weight: bold;
 }
 
-.registration-photo-delete {
+.registration-photo-label span {
+    color: #718077;
+    font-size: 11px;
+    font-weight: normal;
+}
+
+.registration-avatar-uploader {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+}
+
+.registration-photo-frame {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    margin: 0 auto;
+}
+
+.registration-photo-circle {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 2px solid #dbe5de;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #f8faf7, #eaf3ed);
+    color: #8ba197;
+}
+
+.registration-photo-circle svg {
+    width: 46px;
+    height: 46px;
+}
+
+.registration-photo-circle img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.registration-photo-action {
     position: absolute;
-    right: -3px;
-    bottom: -3px;
+    right: -6px;
+    bottom: -6px;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 25px;
-    height: 25px;
-    padding: 4px;
+    width: 28px;
+    height: 28px;
+    padding: 3px;
     border: 0;
+    border-radius: 0;
     background: transparent;
-    color: #c62828;
+    color: #16864b;
     cursor: pointer;
 }
 
-.registration-photo-delete[hidden] {
+.registration-photo-delete {
+    color: #b94a48;
+}
+
+.registration-photo-action[hidden] {
     display: none;
 }
 
-.registration-photo-delete svg {
-    width: 17px;
-    height: 17px;
+.registration-photo-action svg {
+    width: 22px;
+    height: 22px;
+}
+
+.registration-photo-action:hover {
+    color: #0c5d34;
+}
+
+.registration-photo-delete:hover {
+    color: #8e3331;
+}
+
+.registration-photo-action:focus-visible {
+    outline: 2px solid #1eae64;
+    outline-offset: 3px;
+}
+
+.registration-photo-error {
+    margin-top: 6px;
+    color: #b34f4f;
+    font-size: 11px;
+}
+
+.registration-photo-error:empty {
+    display: none;
 }
 
 .required-field-error,
@@ -2852,5 +2929,118 @@ footer span {
 
     .demo-notice {
         gap: 6px;
+    }
+}
+
+@media (max-width: 640px) {
+    .login-page {
+        padding-right: clamp(20px, 6vw, 28px);
+        padding-left: clamp(20px, 6vw, 28px);
+    }
+
+    .login-container {
+        width: min(100%, 450px);
+    }
+
+    .login-box {
+        padding: clamp(20px, 5.5vw, 26px);
+    }
+
+    .login-brand {
+        max-width: 100%;
+        gap: 10px;
+    }
+
+    .login-brand > div:last-child {
+        min-width: 0;
+    }
+
+    .login-brand h1,
+    .login-brand p {
+        overflow-wrap: anywhere;
+    }
+
+    .top-header {
+        padding-right: clamp(18px, 5vw, 26px);
+        padding-left: clamp(18px, 5vw, 26px);
+    }
+
+    .brand-area,
+    .header-title {
+        min-width: 0;
+    }
+
+    .header-title p {
+        overflow-wrap: anywhere;
+    }
+
+    .dashboard {
+        width: 100%;
+        padding-right: clamp(18px, 5vw, 26px);
+        padding-left: clamp(18px, 5vw, 26px);
+    }
+
+    .welcome-section,
+    .feed-post-trigger-bar,
+    .items-section,
+    .admin-section,
+    .profile-card-container,
+    .profile-group-box,
+    .item-card {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .items-section,
+    .admin-section {
+        padding: clamp(16px, 4vw, 22px);
+    }
+
+    .profile-card-container {
+        padding: clamp(16px, 4vw, 24px);
+    }
+
+    .profile-group-box {
+        padding: clamp(14px, 3.5vw, 20px);
+    }
+
+    .item-card {
+        padding: clamp(14px, 3.5vw, 18px);
+    }
+
+    .modal-content-box,
+    .reported-post-preview-dialog,
+    .action-confirmation-dialog,
+    .notifications-dialog {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 380px) {
+    .login-page {
+        padding-right: 18px;
+        padding-left: 18px;
+    }
+
+    .login-box {
+        padding: 18px 16px;
+        border-radius: 18px;
+    }
+
+    .dashboard {
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+
+    .items-section,
+    .admin-section,
+    .profile-card-container {
+        padding: 14px;
+    }
+
+    .item-card,
+    .profile-group-box {
+        padding: 13px;
     }
 }

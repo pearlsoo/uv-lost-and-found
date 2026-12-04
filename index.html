@@ -47,7 +47,7 @@
                     <label for="username">Username / Student ID</label>
                     <div class="input-wrapper">
                        
-                        <input type="text" id="username" placeholder="Enter your username or Student ID" required>
+                        <input type="text" id="username" placeholder="Enter your username or Student ID" autocomplete="username" required>
                     </div>
                 </div>
 
@@ -161,16 +161,46 @@
 
                 <!-- PROFILE PICTURE -->
                 <div class="login-form-group">
-                    <label for="regProfilePic">Profile Picture</label>
-                    <input type="file" id="regProfilePic" accept="image/*" style="width: 100%; color: inherit; padding: 6px 0; font-family: Verdana, sans-serif; font-size: 12px;">
+                    <span class="registration-photo-label">Profile Picture <span>(Optional)</span></span>
+                    <div class="registration-avatar-uploader">
+                        <div class="registration-photo-frame">
+                            <div id="regProfileAvatarPreview" class="registration-photo-circle" aria-label="Profile picture preview">
+                                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="8" r="3.5"></circle>
+                                    <path d="M5 20c.7-3.5 3.1-5.3 7-5.3s6.3 1.8 7 5.3"></path>
+                                </svg>
+                            </div>
+                            <button type="button" id="regPhotoUploadButton" class="registration-photo-action registration-photo-upload" aria-label="Upload profile picture" title="Upload profile picture">
+                                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M4 8h3l1.5-2h7L17 8h3v11H4z"></path>
+                                    <circle cx="12" cy="13" r="3.2"></circle>
+                                </svg>
+                            </button>
+                            <button type="button" id="regPhotoDeleteButton" class="registration-photo-action registration-photo-delete" aria-label="Remove profile picture" title="Remove profile picture" hidden>
+                                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M4 7h16"></path>
+                                    <path d="M10 11v6M14 11v6"></path>
+                                    <path d="m6 7 1 13h10l1-13M9 7V4h6v3"></path>
+                                </svg>
+                            </button>
+                        </div>
+                        <input type="file" id="regProfilePic" accept="image/*" hidden>
+                        <p id="regProfilePicError" class="registration-photo-error" aria-live="polite"></p>
+                    </div>
                 </div>
 
                 <!-- PASSWORD -->
                 <div class="login-form-group">
                     <label for="regPassword">Password</label>
                     <div class="input-wrapper">
-                       
                         <input type="password" id="regPassword" placeholder="Create a password" required>
+                    </div>
+                </div>
+
+                <div class="login-form-group">
+                    <label for="regRepeatPassword">Repeat Password</label>
+                    <div class="input-wrapper">
+                        <input type="password" id="regRepeatPassword" placeholder="Repeat your password" required>
                     </div>
                 </div>
 
@@ -211,9 +241,9 @@
             <h2 id="loginMessageTitle">Message</h2>
             <p id="loginMessageText"></p>
             <form id="loginMessageForm">
-                <div id="resetUsernameField" class="login-message-field" style="display:none;">
-                    <label for="resetUsername">Username / Student ID</label>
-                    <input type="text" id="resetUsername" autocomplete="username">
+                <div id="resetEmailField" class="login-message-field" style="display:none;">
+                    <label for="resetEmail">Email address</label>
+                    <input type="email" id="resetEmail" autocomplete="email">
                 </div>
                 <div class="action-confirmation-buttons">
                     <button type="button" id="loginMessageCancel" class="action-confirmation-cancel">Cancel</button>

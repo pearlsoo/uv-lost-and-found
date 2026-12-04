@@ -7,6 +7,10 @@ const initialRecoveryLinkDetected =
 const initialSignupConfirmationDetected =
     initialAuthHashParams.get("type") === "signup" ||
     initialAuthQueryParams.get("type") === "signup";
+let currentFeedSort = "newest";
+let postPhotoUrls = new Map();
+const expandedPostComments = new Set();
+const expandedCommentReplies = new Set();
 
 const supabaseClient = window.supabase.createClient(
     window.SUPABASE_URL,
@@ -18,13 +22,56 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character =>
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[character]));
 
+function addPasswordVisibilityToggle(input) {
+    const wrapper = input.closest(".input-wrapper") || input.parentElement;
+    if (!wrapper || wrapper.querySelector(".password-visibility-toggle")) return;
+    wrapper.classList.add("has-password-visibility-toggle");
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "password-visibility-toggle";
+    toggle.setAttribute("aria-label", "Show password");
+    toggle.setAttribute("aria-pressed", "false");
+    toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+    toggle.addEventListener("click", () => {
+        const isVisible = input.type === "text";
+        input.type = isVisible ? "password" : "text";
+        toggle.setAttribute("aria-label", isVisible ? "Show password" : "Hide password");
+        toggle.setAttribute("aria-pressed", String(!isVisible));
+        toggle.innerHTML = isVisible
+            ? `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`
+            : `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"></path><path d="M10.6 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a14.8 14.8 0 0 1-3.1 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 3.1-.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>`;
+    });
+    input.form?.addEventListener("reset", () => {
+        input.type = "password";
+        toggle.setAttribute("aria-label", "Show password");
+        toggle.setAttribute("aria-pressed", "false");
+        toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+    });
+    wrapper.appendChild(toggle);
+}
+
+document.querySelectorAll('input[type="password"]').forEach(addPasswordVisibilityToggle);
+
+let loginMessageAction = null;
+
+function hideResetEmailField() {
+    const field = document.getElementById("resetEmailField");
+    const input = document.getElementById("resetEmail");
+    if (field) field.style.display = "none";
+    if (input) input.required = false;
+}
+
 function showMessage(message, title = "Notice") {
     const modal = document.getElementById("loginMessageModal");
     const text = document.getElementById("loginMessageText");
     const titleEl = document.getElementById("loginMessageTitle");
     if (modal && text) {
+        loginMessageAction = null;
         titleEl.textContent = title;
         text.textContent = message;
+        hideResetEmailField();
+        document.getElementById("loginMessageCancel").style.display = "none";
         modal.style.display = "flex";
         const submit = document.getElementById("loginMessageSubmit");
         if (submit) submit.textContent = "OK";
@@ -32,6 +79,140 @@ function showMessage(message, title = "Notice") {
     }
     alert(message);
 }
+
+function requestActionConfirmation(titleText, messageText, actionLabel = "Confirm") {
+    const modal = document.getElementById("actionConfirmationModal");
+    if (!modal) return Promise.resolve(window.confirm(messageText));
+    const title = document.getElementById("actionConfirmationTitle");
+    const message = document.getElementById("actionConfirmationMessage");
+    const inputField = document.getElementById("actionConfirmationInputField");
+    const cancel = document.getElementById("actionConfirmationCancel");
+    const confirmButton = document.getElementById("actionConfirmationConfirm");
+    title.textContent = titleText;
+    message.textContent = messageText;
+    if (inputField) inputField.style.display = "none";
+    confirmButton.textContent = actionLabel;
+    modal.style.display = "flex";
+
+    return new Promise(resolve => {
+        const finish = confirmed => {
+            cancel.removeEventListener("click", onCancel);
+            confirmButton.removeEventListener("click", onConfirm);
+            modal.removeEventListener("click", onBackdrop);
+            document.removeEventListener("keydown", onKeyDown);
+            modal.style.display = "none";
+            confirmButton.textContent = "Delete";
+            resolve(confirmed);
+        };
+        const onCancel = () => finish(false);
+        const onConfirm = () => finish(true);
+        const onBackdrop = event => {
+            if (event.target === modal) finish(false);
+        };
+        const onKeyDown = event => {
+            if (event.key === "Escape") finish(false);
+        };
+        cancel.addEventListener("click", onCancel);
+        confirmButton.addEventListener("click", onConfirm);
+        modal.addEventListener("click", onBackdrop);
+        document.addEventListener("keydown", onKeyDown);
+        confirmButton.focus();
+    });
+}
+
+function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Submit", initialValue = "") {
+    const modal = document.getElementById("actionConfirmationModal");
+    const field = document.getElementById("actionConfirmationInputField");
+    const input = document.getElementById("actionConfirmationInput");
+    if (!modal || !field || !input) return Promise.resolve(window.prompt(messageText, initialValue));
+    const title = document.getElementById("actionConfirmationTitle");
+    const message = document.getElementById("actionConfirmationMessage");
+    const errorText = document.getElementById("actionConfirmationInputError");
+    const cancel = document.getElementById("actionConfirmationCancel");
+    const confirmButton = document.getElementById("actionConfirmationConfirm");
+    const toggle = input.parentElement.querySelector(".password-visibility-toggle");
+    const originalType = toggle ? "password" : input.type;
+    title.textContent = titleText;
+    message.textContent = messageText;
+    field.style.display = "block";
+    field.querySelector("label").textContent = fieldLabel;
+    errorText.textContent = "";
+    input.type = "text";
+    input.value = initialValue;
+    if (toggle) toggle.hidden = true;
+    confirmButton.textContent = actionLabel;
+    modal.style.display = "flex";
+    input.focus();
+
+    return new Promise(resolve => {
+        const finish = value => {
+            cancel.removeEventListener("click", onCancel);
+            confirmButton.removeEventListener("click", onConfirm);
+            modal.removeEventListener("click", onBackdrop);
+            document.removeEventListener("keydown", onKeyDown);
+            modal.style.display = "none";
+            field.style.display = "none";
+            input.value = "";
+            input.type = originalType;
+            if (toggle) {
+                toggle.hidden = false;
+                toggle.setAttribute("aria-label", "Show password");
+                toggle.setAttribute("aria-pressed", "false");
+                toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+            }
+            confirmButton.textContent = "Delete";
+            resolve(value);
+        };
+        const onCancel = () => finish(null);
+        const onConfirm = () => {
+            if (!input.value.trim()) {
+                errorText.textContent = `${fieldLabel} cannot be empty.`;
+                input.focus();
+                return;
+            }
+            finish(input.value.trim());
+        };
+        const onBackdrop = event => {
+            if (event.target === modal) finish(null);
+        };
+        const onKeyDown = event => {
+            if (event.key === "Escape") finish(null);
+        };
+        cancel.addEventListener("click", onCancel);
+        confirmButton.addEventListener("click", onConfirm);
+        modal.addEventListener("click", onBackdrop);
+        document.addEventListener("keydown", onKeyDown);
+    });
+}
+
+document.getElementById("loginMessageForm")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (loginMessageAction) {
+        const action = loginMessageAction;
+        loginMessageAction = null;
+        const submit = document.getElementById("loginMessageSubmit");
+        submit.disabled = true;
+        try {
+            await action();
+        } finally {
+            submit.disabled = false;
+        }
+        return;
+    }
+    document.getElementById("loginMessageModal").style.display = "none";
+});
+document.getElementById("loginMessageCancel")?.addEventListener("click", () => {
+    loginMessageAction = null;
+    hideResetEmailField();
+    document.getElementById("loginMessageModal").style.display = "none";
+});
+document.getElementById("loginMessageModal")?.addEventListener("click", event => {
+    if (event.target.id === "loginMessageModal") {
+        loginMessageAction = null;
+        hideResetEmailField();
+        event.currentTarget.style.display = "none";
+    }
+});
 
 async function getSessionProfile() {
     const { data: { session } } = await supabaseClient.auth.getSession();
@@ -76,6 +257,31 @@ async function logout() {
 if (document.body.classList.contains("login-page")) {
     const loginBox = document.getElementById("loginBoxSection");
     const registerBox = document.getElementById("registerBoxSection");
+    const regRoleSelect = document.getElementById("regRole");
+    const regUsernameLabel = document.getElementById("usernameLabel");
+    const regUsernameInput = document.getElementById("regUsername");
+    const regProgramLabel = document.getElementById("regProgramLabel");
+    const regProgramInput = document.getElementById("regProgram");
+    const regYearLevelSelect = document.getElementById("regYearLevel");
+
+    function updateRoleBasedFields() {
+        const isStudent = regRoleSelect.value === "Student";
+        regUsernameLabel.textContent = isStudent
+            ? "Student ID (Exactly 8 digits)"
+            : "Username (3-15 alphanumeric characters)";
+        regUsernameInput.placeholder = isStudent ? "e.g. 20261234" : "e.g. SirChan26";
+        regUsernameInput.maxLength = isStudent ? 8 : 15;
+        regUsernameInput.inputMode = isStudent ? "numeric" : "text";
+        regProgramLabel.textContent = isStudent ? "Program" : "Designation";
+        regProgramInput.placeholder = isStudent ? "e.g. BSIT" : "e.g. Instructor / Office Staff";
+        regYearLevelSelect.value = isStudent
+            ? (regYearLevelSelect.value === "N/A" ? "1st yr" : regYearLevelSelect.value)
+            : "N/A";
+        regUsernameInput.value = "";
+    }
+
+    regRoleSelect.addEventListener("change", updateRoleBasedFields);
+    updateRoleBasedFields();
 
     const setPasswordModal = document.getElementById("setNewPasswordModal");
     const setPasswordForm = document.getElementById("setNewPasswordForm");
@@ -209,23 +415,74 @@ if (document.body.classList.contains("login-page")) {
         document.body.classList.remove("registration-mode");
     });
 
+    const regProfilePicInput = document.getElementById("regProfilePic");
+    const regProfileAvatarPreview = document.getElementById("regProfileAvatarPreview");
+    const regPhotoUploadButton = document.getElementById("regPhotoUploadButton");
+    const regPhotoDeleteButton = document.getElementById("regPhotoDeleteButton");
+    const regProfilePicError = document.getElementById("regProfilePicError");
+    const defaultRegistrationAvatar = regProfileAvatarPreview.innerHTML;
+    let registrationPhotoPreviewUrl = "";
+
+    function clearRegistrationPhotoPreview(errorMessage = "") {
+        if (registrationPhotoPreviewUrl) {
+            URL.revokeObjectURL(registrationPhotoPreviewUrl);
+            registrationPhotoPreviewUrl = "";
+        }
+        regProfilePicInput.value = "";
+        regProfileAvatarPreview.innerHTML = defaultRegistrationAvatar;
+        regPhotoUploadButton.hidden = false;
+        regPhotoDeleteButton.hidden = true;
+        regProfilePicError.textContent = errorMessage;
+    }
+
+    regPhotoUploadButton.addEventListener("click", () => regProfilePicInput.click());
+    regPhotoDeleteButton.addEventListener("click", () => clearRegistrationPhotoPreview());
+    regProfilePicInput.addEventListener("change", () => {
+        const file = regProfilePicInput.files[0];
+        regProfilePicError.textContent = "";
+        if (!file) return;
+
+        const allowedImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+        if (!allowedImageTypes.includes(file.type)) {
+            clearRegistrationPhotoPreview("Choose a JPG, PNG, WebP, or GIF image.");
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            clearRegistrationPhotoPreview("Choose an image smaller than 5 MB.");
+            return;
+        }
+
+        if (registrationPhotoPreviewUrl) URL.revokeObjectURL(registrationPhotoPreviewUrl);
+        registrationPhotoPreviewUrl = URL.createObjectURL(file);
+        regProfileAvatarPreview.innerHTML = `<img src="${registrationPhotoPreviewUrl}" alt="Selected profile picture">`;
+        regPhotoUploadButton.hidden = true;
+        regPhotoDeleteButton.hidden = false;
+    });
+
     document.getElementById("loginForm")?.addEventListener("submit", async event => {
         event.preventDefault();
         const identifier = document.getElementById("username").value.trim();
         const password = document.getElementById("password").value;
         if (!identifier || !password) {
-            showMessage("Enter your username/email and password.");
+            showMessage("Enter your username or Student ID and password.");
+            return;
+        }
+        if (identifier.includes("@")) {
+            showMessage("Log in with your username or Student ID, not your email address.", "Username required");
             return;
         }
 
-        let email = identifier;
-        if (!identifier.includes("@")) {
-            const { data } = await supabaseClient.rpc("lookup_password_reset_email", { p_identifier: identifier });
-            if (!data) {
-                showMessage("Invalid username or password.", "Login failed");
-                return;
-            }
-            email = data;
+        const { data: email, error: lookupError } = await supabaseClient.rpc(
+            "lookup_password_reset_email",
+            { p_identifier: identifier }
+        );
+        if (lookupError) {
+            showMessage(lookupError.message, "Login failed");
+            return;
+        }
+        if (!email) {
+            showMessage("Invalid username or password.", "Login failed");
+            return;
         }
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
         if (error) {
@@ -251,6 +508,7 @@ if (document.body.classList.contains("login-page")) {
         const yearLevel = document.getElementById("regYearLevel").value;
         const password = document.getElementById("regPassword").value;
         const repeatPassword = document.getElementById("regRepeatPassword")?.value ?? "";
+        const profilePicture = regProfilePicInput.files[0] || null;
         if (password !== repeatPassword) {
             showMessage("Passwords do not match.");
             return;
@@ -259,11 +517,19 @@ if (document.body.classList.contains("login-page")) {
             showMessage("Student ID must be exactly 8 digits.");
             return;
         }
+        if (role !== "Student" && !/^[a-zA-Z0-9]{3,15}$/.test(username)) {
+            showMessage("Faculty and staff usernames must be 3-15 letters or numbers.");
+            return;
+        }
+        if (password.length < 8) {
+            showMessage("Password must be at least 8 characters.", "Invalid password");
+            return;
+        }
         if (username.toLowerCase() === "admin") {
             showMessage("This username is reserved.");
             return;
         }
-        const { error } = await supabaseClient.auth.signUp({
+        const { data, error } = await supabaseClient.auth.signUp({
             email,
             password,
             options: {
@@ -275,31 +541,62 @@ if (document.body.classList.contains("login-page")) {
             showMessage(error.message, "Registration failed");
             return;
         }
-        showMessage(`Account created. Check ${email} for the confirmation link, then return here to log in.`, "Confirm your email");
+
+        let photoUploadMessage = "";
+        if (profilePicture && data.session && data.user) {
+            const extension = profilePicture.type === "image/jpeg" ? "jpg" : profilePicture.type.split("/")[1];
+            const path = `${data.user.id}/avatar-${Date.now()}.${extension}`;
+            const { error: uploadError } = await supabaseClient.storage
+                .from("avatars")
+                .upload(path, profilePicture);
+            if (uploadError) {
+                photoUploadMessage = " The account was created, but the picture could not be uploaded. You can add it later from your profile.";
+                console.error("Unable to upload registration profile picture:", uploadError);
+            } else {
+                const { error: profileError } = await supabaseClient
+                    .from("profiles")
+                    .update({ avatar_path: path })
+                    .eq("id", data.user.id);
+                if (profileError) {
+                    photoUploadMessage = " The account was created, but the picture could not be saved to your profile. You can add it later from your profile.";
+                    console.error("Unable to save registration profile picture:", profileError);
+                }
+            }
+        } else if (profilePicture) {
+            photoUploadMessage = " After confirming your email and logging in, add the picture from your profile.";
+        }
+
+        showMessage(`Account created. Check ${email} for the confirmation link, then return here to log in.${photoUploadMessage}`, "Confirm your email");
         event.target.reset();
+        clearRegistrationPhotoPreview();
     });
 
     document.getElementById("forgotPasswordLink")?.addEventListener("click", async event => {
         event.preventDefault();
-        const identifier = window.prompt("Enter your username or email:");
-        if (!identifier) return;
-        let email = identifier.includes("@") ? identifier : null;
-        if (!email) {
-            const { data } = await supabaseClient.rpc("lookup_password_reset_email", { p_identifier: identifier });
-            email = data;
-        }
-        if (!email) {
-            showMessage("Account not found.");
-            return;
-        }
-        if (!identifier.includes("@")) {
-            await supabaseClient.rpc("submit_password_reset_request", { p_identifier: identifier });
-        }
-        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-            redirectTo: `${window.location.origin}/index.html`
-        });
-        if (error) showMessage(error.message);
-        else showMessage("Password reset instructions were sent to your email.");
+        const modal = document.getElementById("loginMessageModal");
+        document.getElementById("loginMessageTitle").textContent = "Reset your password";
+        document.getElementById("loginMessageText").textContent = "Enter the email address associated with your account. We will email you a secure password reset link.";
+        const resetEmailField = document.getElementById("resetEmailField");
+        const resetEmail = document.getElementById("resetEmail");
+        resetEmailField.style.display = "block";
+        resetEmail.required = true;
+        resetEmail.value = "";
+        document.getElementById("loginMessageCancel").style.display = "";
+        document.getElementById("loginMessageSubmit").textContent = "Send Reset Link";
+        modal.style.display = "flex";
+        resetEmail.focus();
+        loginMessageAction = async () => {
+            const email = resetEmail.value.trim();
+            const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+                redirectTo: `${window.location.origin}/index.html`
+            });
+            if (error) {
+                showMessage(error.message, "Unable to send reset link");
+                return;
+            }
+            modal.style.display = "none";
+            showMessage("Password reset instructions were sent to your email.", "Check your inbox");
+        };
     });
 }
 
@@ -310,13 +607,44 @@ async function loadProfilePage(state) {
     document.getElementById("profileUsername").value = profile.username || "";
     document.getElementById("profileProgram").value = profile.program || "";
     document.getElementById("profileYearLevel").value = profile.year_level || "N/A";
+    document.getElementById("profileYearLevel").disabled = profile.role !== "Student";
     document.getElementById("profileProgramLabel").textContent =
         profile.role === "Student" ? "Program" : "Designation";
-    const avatar = document.getElementById("profileAvatarDisplay");
-    if (profile.avatar_path) {
-        const { data } = supabaseClient.storage.from("avatars").getPublicUrl(profile.avatar_path);
-        avatar.innerHTML = `<img src="${escapeHtml(data.publicUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;
-    }
+    const avatarUrl = profile.avatar_path
+        ? supabaseClient.storage.from("avatars").getPublicUrl(profile.avatar_path).data.publicUrl
+        : "";
+    const avatarMarkup = avatarUrl
+        ? `<img src="${escapeHtml(avatarUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`
+        : "👤";
+    document.getElementById("profileAvatarDisplay").innerHTML = avatarMarkup;
+    document.getElementById("navAvatarContainer").innerHTML = avatarMarkup;
+    document.getElementById("feedUserAvatar").innerHTML = avatarMarkup;
+}
+
+function renderPostComment(comment, comments, currentUserId) {
+    const authorName = comment.author?.full_name || comment.author?.username || "User";
+    const isOwner = comment.author_id === currentUserId;
+    const replies = comments.filter(reply => reply.parent_comment_id === comment.id);
+    const showAllReplies = expandedCommentReplies.has(comment.id);
+    const visibleReplies = showAllReplies ? replies : replies.slice(0, 3);
+    return `
+      <article class="comment-item-card" data-comment-id="${escapeHtml(comment.id)}">
+        <div class="comment-content">
+          <strong>${escapeHtml(authorName)}</strong>
+          <p>${escapeHtml(comment.text)}</p>
+          <time>${escapeHtml(new Date(comment.created_at).toLocaleString())}</time>
+        </div>
+        <div class="comment-actions">
+          ${isOwner ? `<button type="button" data-action="edit-comment">Edit</button><button type="button" data-action="delete-comment">Delete</button>` : `<button type="button" data-action="report-comment">Report</button>`}
+          <button type="button" data-action="reply-comment">Reply</button>
+        </div>
+        <div class="comment-input-box" data-reply-form hidden>
+          <input type="text" data-reply-input maxlength="5000" placeholder="Write a reply..." class="profile-input-field">
+          <button type="button" class="primary-button" data-action="send-reply">Send</button>
+        </div>
+        ${replies.length ? `<div class="comment-replies">${visibleReplies.map(reply => renderPostComment(reply, comments, currentUserId)).join("")}
+          ${replies.length > 3 && !showAllReplies ? `<button type="button" class="comment-replies-toggle" data-action="show-more-replies">View ${replies.length - 3} more replies</button>` : ""}</div>` : ""}
+      </article>`;
 }
 
 async function loadPosts(state) {
@@ -325,7 +653,7 @@ async function loadPosts(state) {
     const filter = document.querySelector(".filter-pill.active")?.dataset.filter || "ALL";
     let query = supabaseClient
         .from("lost_found_posts")
-        .select("*, owner:profiles(id,username,full_name,avatar_path), comments:post_comments(*), photos:post_photos(*)")
+        .select("*, owner:profiles(id,username,full_name,avatar_path), comments:post_comments(*,author:profiles(username,full_name)), photos:post_photos(*)")
         .order("created_at", { ascending: false });
     if (filter !== "ALL") query = query.eq("status", filter);
     const { data: posts, error } = await query;
@@ -334,18 +662,28 @@ async function loadPosts(state) {
         return;
     }
     const search = document.getElementById("searchInput")?.value.trim().toLowerCase() || "";
+    postPhotoUrls = new Map();
     const shown = posts.filter(post =>
         !search || [post.name, post.location, post.description, post.post_type]
             .some(value => String(value || "").toLowerCase().includes(search))
     );
+    shown.sort((a, b) => {
+        if (currentFeedSort === "most") return (b.comments?.length || 0) - (a.comments?.length || 0);
+        if (currentFeedSort === "least") return (a.comments?.length || 0) - (b.comments?.length || 0);
+        const order = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+        return currentFeedSort === "oldest" ? order : -order;
+    });
     container.innerHTML = shown.length ? shown.map(post => {
         const ownerId = post.owner_id;
-        const photo = post.photos?.sort((a,b) => a.sort_order-b.sort_order)[0];
-        let photoUrl = "";
-        if (photo) {
-            const { data } = supabaseClient.storage.from("post-photos").getPublicUrl(photo.storage_path);
-            photoUrl = data.publicUrl;
-        }
+        const photos = (post.photos || [])
+            .slice()
+            .sort((a, b) => a.sort_order - b.sort_order)
+            .map(photo => supabaseClient.storage.from("post-photos").getPublicUrl(photo.storage_path).data.publicUrl);
+        postPhotoUrls.set(post.id, photos);
+        const comments = post.comments || [];
+        const topLevelComments = comments.filter(comment => !comment.parent_comment_id);
+        const showAllComments = expandedPostComments.has(post.id);
+        const visibleComments = showAllComments ? topLevelComments : topLevelComments.slice(0, 5);
         return `
         <article class="item-card" data-post-id="${post.id}">
           <div class="item-card-top-header">
@@ -357,7 +695,10 @@ async function loadPosts(state) {
           ${post.location ? `<p><strong>Location:</strong> ${escapeHtml(post.location)}</p>` : ""}
           ${post.event_date ? `<p><strong>Date lost/found:</strong> ${escapeHtml(post.event_date)}</p>` : ""}
           ${post.description ? `<p><strong>Description:</strong> ${escapeHtml(post.description)}</p>` : ""}
-          ${photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="" style="max-width:100%;max-height:300px;border-radius:12px">` : ""}
+          ${photos.length ? `<div class="post-photo-gallery">${photos.map((url, index) => `
+            <button type="button" class="post-photo-preview" data-action="view-photo" data-photo-index="${index}" aria-label="View photo ${index + 1} of ${photos.length}">
+              <img src="${escapeHtml(url)}" alt="Photo ${index + 1} for ${escapeHtml(post.name)}">
+            </button>`).join("")}</div>` : ""}
           <div class="item-card-actions">
             ${ownerId === state.session.user.id ? `
               ${post.edit_count < 1 ? `<button class="icon-action-btn" data-action="edit-post">Edit</button>` : ""}
@@ -366,13 +707,11 @@ async function loadPosts(state) {
               `<button class="icon-action-btn" data-action="report-post">Report</button>`}
           </div>
           <div class="comments-section-container">
-            ${(post.comments || []).filter(comment => !comment.parent_comment_id).map(comment => `
-              <div class="comment-item-card" data-comment-id="${comment.id}">
-                <p>${escapeHtml(comment.text)}</p>
-                ${comment.author_id === state.session.user.id ? `<button data-action="delete-comment">Delete</button>` : `<button data-action="report-comment">Report</button>`}
-              </div>`).join("")}
+            <p class="comment-count">${comments.length} ${comments.length === 1 ? "comment" : "comments"}</p>
+            ${visibleComments.map(comment => renderPostComment(comment, comments, state.session.user.id)).join("")}
+            ${topLevelComments.length > 5 && !showAllComments ? `<button type="button" class="comment-replies-toggle" data-action="show-more-comments">View ${topLevelComments.length - 5} more comments</button>` : ""}
             <div class="comment-input-box">
-              <input type="text" data-comment-input placeholder="Write a comment..." class="profile-input-field">
+              <input type="text" data-comment-input maxlength="5000" placeholder="Write a comment..." class="profile-input-field">
               <button class="primary-button" data-action="add-comment">Send</button>
             </div>
           </div>
@@ -388,7 +727,10 @@ async function loadNotifications(state) {
         .eq("recipient_id", state.session.user.id)
         .is("read_at", null)
         .order("created_at", { ascending: false });
-    if (error) return;
+    if (error) {
+        showMessage(error.message, "Unable to load notifications");
+        return;
+    }
     if (badge) {
         badge.textContent = data.length;
         badge.style.display = data.length ? "inline-flex" : "none";
@@ -402,6 +744,96 @@ async function initDashboard() {
     await loadPosts(state);
     await loadNotifications(state);
 
+    const profileSection = document.getElementById("profileSection");
+    const dashboardContent = document.getElementById("mainDashboardContent");
+    const backNavButton = document.getElementById("backNavButton");
+    const profileNavButton = document.getElementById("profileNavButton");
+    const unsavedModal = document.getElementById("profileUnsavedChangesModal");
+    const profileSuccessModal = document.getElementById("profileUpdatedSuccessModal");
+    function showProfileSuccess(message, title = "Success") {
+        document.getElementById("profileUpdatedSuccessTitle").textContent = title;
+        document.getElementById("profileUpdatedSuccessMessage").textContent = message;
+        profileSuccessModal.style.display = "flex";
+    }
+    document.getElementById("closeProfileUpdatedSuccess")?.addEventListener("click", () => {
+        profileSuccessModal.style.display = "none";
+    });
+    profileSuccessModal?.addEventListener("click", event => {
+        if (event.target === profileSuccessModal) profileSuccessModal.style.display = "none";
+    });
+    const profileFields = [
+        document.getElementById("profileFullName"),
+        document.getElementById("profileUsername"),
+        document.getElementById("profileProgram"),
+        document.getElementById("profileYearLevel")
+    ];
+    let profileBaseline = "";
+    let pendingProfileNavigation = null;
+    let profileHistoryActive = false;
+
+    function profileValues() {
+        return JSON.stringify(profileFields.map(field => field.value));
+    }
+
+    function captureProfileBaseline() {
+        const values = profileFields.map(field => field.value);
+        values[1] = state.profile.username || "";
+        profileBaseline = JSON.stringify(values);
+    }
+
+    function restoreProfileBaseline() {
+        const values = JSON.parse(profileBaseline || "[]");
+        profileFields.forEach((field, index) => {
+            if (values[index] !== undefined) field.value = values[index];
+        });
+    }
+
+    function showDashboardView(view) {
+        const hasUnsavedChanges = profileSection.style.display !== "none" && profileValues() !== profileBaseline;
+        if (hasUnsavedChanges) {
+            pendingProfileNavigation = view;
+            unsavedModal.style.display = "flex";
+            return;
+        }
+        const currentlyOnProfile = profileSection.style.display !== "none";
+        if (view === "profile" && !currentlyOnProfile && !profileHistoryActive) {
+            window.history.pushState({ dashboardView: "profile" }, "", `${window.location.pathname}${window.location.search}#profile`);
+            profileHistoryActive = true;
+        } else if (view === "home" && currentlyOnProfile && profileHistoryActive) {
+            window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+            profileHistoryActive = false;
+        }
+        profileSection.style.display = view === "profile" ? "block" : "none";
+        dashboardContent.style.display = view === "profile" ? "none" : "block";
+        backNavButton.style.display = view === "profile" ? "inline-flex" : "none";
+    }
+
+    captureProfileBaseline();
+    profileNavButton?.addEventListener("click", () => showDashboardView("profile"));
+    backNavButton?.addEventListener("click", () => showDashboardView("home"));
+    document.getElementById("closeProfileUnsavedChanges")?.addEventListener("click", () => {
+        unsavedModal.style.display = "none";
+        pendingProfileNavigation = null;
+    });
+    document.getElementById("discardProfileChanges")?.addEventListener("click", () => {
+        restoreProfileBaseline();
+        unsavedModal.style.display = "none";
+        const destination = pendingProfileNavigation || "home";
+        pendingProfileNavigation = null;
+        showDashboardView(destination);
+    });
+    window.addEventListener("popstate", () => {
+        if (profileSection.style.display !== "none" && window.location.hash !== "#profile") {
+            showDashboardView("home");
+        }
+    });
+    window.addEventListener("beforeunload", event => {
+        if (profileSection.style.display !== "none" && profileValues() !== profileBaseline) {
+            event.preventDefault();
+            event.returnValue = "";
+        }
+    });
+
     document.getElementById("logoutButton")?.addEventListener("click", logout);
     document.querySelectorAll(".filter-pill").forEach(button => button.addEventListener("click", async () => {
         document.querySelectorAll(".filter-pill").forEach(item => item.classList.remove("active"));
@@ -409,6 +841,66 @@ async function initDashboard() {
         await loadPosts(state);
     }));
     document.getElementById("searchInput")?.addEventListener("input", () => loadPosts(state));
+    const feedSortButton = document.getElementById("feedSortButton");
+    const feedSortMenu = document.getElementById("feedSortMenu");
+    feedSortButton?.addEventListener("click", () => {
+        feedSortMenu.hidden = !feedSortMenu.hidden;
+        feedSortButton.setAttribute("aria-expanded", String(!feedSortMenu.hidden));
+    });
+    feedSortMenu?.querySelectorAll("[data-feed-sort]").forEach(option => option.addEventListener("click", async () => {
+        currentFeedSort = option.dataset.feedSort;
+        feedSortMenu.querySelectorAll("[role='menuitemradio']").forEach(item =>
+            item.setAttribute("aria-checked", String(item === option))
+        );
+        feedSortMenu.hidden = true;
+        feedSortButton.setAttribute("aria-expanded", "false");
+        await loadPosts(state);
+    }));
+    document.addEventListener("click", event => {
+        if (!feedSortButton?.contains(event.target) && !feedSortMenu?.contains(event.target)) {
+            if (feedSortMenu) feedSortMenu.hidden = true;
+            feedSortButton?.setAttribute("aria-expanded", "false");
+        }
+    });
+
+    const photoViewer = document.getElementById("photoViewer");
+    const photoViewerImage = document.getElementById("photoViewerImage");
+    const previousPhotoButton = document.getElementById("previousPhotoBtn");
+    const nextPhotoButton = document.getElementById("nextPhotoBtn");
+    const closePhotoViewerButton = document.getElementById("closePhotoViewerBtn");
+    let activePhotoUrls = [];
+    let activePhotoIndex = 0;
+    function showPhotoViewerImage(index) {
+        activePhotoIndex = index;
+        photoViewerImage.src = activePhotoUrls[activePhotoIndex];
+        previousPhotoButton.hidden = activePhotoUrls.length < 2;
+        nextPhotoButton.hidden = activePhotoUrls.length < 2;
+    }
+    function closePhotoViewer() {
+        photoViewer.style.display = "none";
+        photoViewerImage.removeAttribute("src");
+        activePhotoUrls = [];
+    }
+    previousPhotoButton?.addEventListener("click", () => {
+        if (activePhotoUrls.length) showPhotoViewerImage((activePhotoIndex - 1 + activePhotoUrls.length) % activePhotoUrls.length);
+    });
+    nextPhotoButton?.addEventListener("click", () => {
+        if (activePhotoUrls.length) showPhotoViewerImage((activePhotoIndex + 1) % activePhotoUrls.length);
+    });
+    closePhotoViewerButton?.addEventListener("click", closePhotoViewer);
+    photoViewer?.addEventListener("click", event => {
+        if (event.target === photoViewer) closePhotoViewer();
+    });
+    document.addEventListener("keydown", event => {
+        if (photoViewer?.style.display !== "flex") return;
+        if (event.key === "Escape") closePhotoViewer();
+        if (event.key === "ArrowLeft" && activePhotoUrls.length > 1) {
+            showPhotoViewerImage((activePhotoIndex - 1 + activePhotoUrls.length) % activePhotoUrls.length);
+        }
+        if (event.key === "ArrowRight" && activePhotoUrls.length > 1) {
+            showPhotoViewerImage((activePhotoIndex + 1) % activePhotoUrls.length);
+        }
+    });
 
     document.getElementById("saveGeneralProfileBtn")?.addEventListener("click", async () => {
         const updates = {
@@ -416,8 +908,18 @@ async function initDashboard() {
             program: document.getElementById("profileProgram").value.trim(),
             year_level: document.getElementById("profileYearLevel").value
         };
+        if (!updates.full_name) {
+            showMessage("Enter your full name before saving.", "Profile incomplete");
+            return;
+        }
         const { error } = await supabaseClient.from("profiles").update(updates).eq("id", state.session.user.id);
-        showMessage(error ? error.message : "Profile updated successfully!", error ? "Error" : "Success");
+        if (error) {
+            showMessage(error.message, "Profile update failed");
+            return;
+        }
+        state.profile = { ...state.profile, ...updates };
+        captureProfileBaseline();
+        showProfileSuccess("Profile updated successfully!");
     });
 
     document.getElementById("changePasswordForm")?.addEventListener("submit", async event => {
@@ -441,31 +943,200 @@ async function initDashboard() {
             showMessage("Enter a new valid username.");
             return;
         }
+        const validUsername = state.profile.role === "Student"
+            ? /^\d{8}$/.test(requested)
+            : /^[a-zA-Z0-9]{3,15}$/.test(requested);
+        if (!validUsername) {
+            showMessage(state.profile.role === "Student"
+                ? "Student ID must be exactly 8 digits."
+                : "Faculty and staff usernames must be 3-15 letters or numbers.", "Invalid username");
+            return;
+        }
         const { error } = await supabaseClient.from("username_change_requests").insert({
             user_id: state.session.user.id,
             current_username: state.profile.username,
             requested_username: requested
         });
-        showMessage(error ? error.message : "Username change request submitted.");
+        if (error) {
+            showMessage(error.message, "Unable to submit username request");
+            return;
+        }
+        document.getElementById("profileUsername").value = state.profile.username;
+        captureProfileBaseline();
+        showMessage("Username change request submitted.");
     });
 
     document.getElementById("profilePicUpload")?.addEventListener("change", async event => {
         const file = event.target.files[0];
         if (!file) return;
-        const path = `${state.session.user.id}/avatar-${Date.now()}-${file.name}`;
-        const { error: uploadError } = await supabaseClient.storage.from("avatars").upload(path, file, { upsert: true });
+        const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+        if (!allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024) {
+            showMessage("Choose a JPG, PNG, WebP, or GIF image smaller than 5 MB.", "Invalid profile picture");
+            event.target.value = "";
+            return;
+        }
+        const path = `${state.session.user.id}/avatar-${Date.now()}.${file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1]}`;
+        const { error: uploadError } = await supabaseClient.storage.from("avatars").upload(path, file);
         if (uploadError) {
-            showMessage(uploadError.message);
+            showMessage(uploadError.message, "Upload failed");
+            event.target.value = "";
             return;
         }
         const { error } = await supabaseClient.from("profiles")
             .update({ avatar_path: path }).eq("id", state.session.user.id);
-        showMessage(error ? error.message : "Profile picture updated!");
-        if (!error) await loadProfilePage({ ...state, profile: { ...state.profile, avatar_path: path } });
+        if (error) {
+            await supabaseClient.storage.from("avatars").remove([path]);
+            showMessage(error.message, "Profile picture update failed");
+        } else {
+            const previousPath = state.profile.avatar_path;
+            state.profile = { ...state.profile, avatar_path: path };
+            await loadProfilePage(state);
+            if (previousPath) {
+                const { error: removeError } = await supabaseClient.storage.from("avatars").remove([previousPath]);
+                if (removeError) console.error("Unable to remove previous profile picture:", removeError);
+            }
+            showProfileSuccess("Profile picture updated!");
+        }
+        event.target.value = "";
     });
 
-    document.getElementById("itemForm")?.addEventListener("submit", async event => {
-        event.preventEvent?.();
+    const profilePictureMenuButton = document.getElementById("profilePictureMenuButton");
+    const profilePictureMenu = document.getElementById("profilePictureMenu");
+    const profilePicUpload = document.getElementById("profilePicUpload");
+    profilePictureMenuButton?.addEventListener("click", () => {
+        const isOpen = profilePictureMenu.hidden;
+        profilePictureMenu.hidden = !isOpen;
+        profilePictureMenuButton.setAttribute("aria-expanded", String(isOpen));
+    });
+    document.getElementById("uploadProfilePictureOption")?.addEventListener("click", () => {
+        profilePictureMenu.hidden = true;
+        profilePictureMenuButton.setAttribute("aria-expanded", "false");
+        profilePicUpload.click();
+    });
+    document.getElementById("deleteProfilePictureOption")?.addEventListener("click", async () => {
+        profilePictureMenu.hidden = true;
+        profilePictureMenuButton.setAttribute("aria-expanded", "false");
+        if (!state.profile.avatar_path) {
+            showMessage("There is no profile picture to remove.");
+            return;
+        }
+        if (!await requestActionConfirmation("Remove profile picture", "Remove your current profile picture?", "Remove")) return;
+        const oldPath = state.profile.avatar_path;
+        const { error } = await supabaseClient.from("profiles")
+            .update({ avatar_path: null }).eq("id", state.session.user.id);
+        if (error) {
+            showMessage(error.message, "Profile picture removal failed");
+            return;
+        }
+        state.profile = { ...state.profile, avatar_path: null };
+        await loadProfilePage(state);
+        const { error: removeError } = await supabaseClient.storage.from("avatars").remove([oldPath]);
+        if (removeError) console.error("Unable to remove deleted profile picture from storage:", removeError);
+        showProfileSuccess("Profile picture removed.");
+    });
+    document.addEventListener("click", event => {
+        if (!profilePictureMenuButton?.contains(event.target) && !profilePictureMenu?.contains(event.target)) {
+            if (profilePictureMenu) profilePictureMenu.hidden = true;
+            profilePictureMenuButton?.setAttribute("aria-expanded", "false");
+        }
+    });
+
+    const itemForm = document.getElementById("itemForm");
+    const postModal = document.getElementById("postModal");
+    const postModalTitle = document.getElementById("postModalTitle");
+    const publishPostButtonText = document.getElementById("publishPostButtonText");
+    const editPostDisclaimer = document.getElementById("editPostDisclaimer");
+    const postPhotoUploadCard = document.getElementById("postPhotoUploadCard");
+    const currentPostPhotoPreview = document.getElementById("currentPostPhotoPreview");
+    const postPhotoPreviewImage = document.getElementById("postPhotoPreviewImage");
+    const itemPhotoInput = document.getElementById("itemPhoto");
+    const removePostPhotoButton = document.getElementById("removePostPhotoButton");
+    let editingPostId = null;
+    let editingPhotoRecords = [];
+    let removeExistingPostPhoto = false;
+    let selectedPostPhotoPreviewUrl = "";
+
+    function showPostPhotoPreview(url, isObjectUrl = false) {
+        if (selectedPostPhotoPreviewUrl) URL.revokeObjectURL(selectedPostPhotoPreviewUrl);
+        selectedPostPhotoPreviewUrl = isObjectUrl ? url : "";
+        postPhotoPreviewImage.src = url;
+        currentPostPhotoPreview.hidden = false;
+        postPhotoUploadCard.hidden = true;
+    }
+
+    function clearPostPhotoPreview() {
+        if (selectedPostPhotoPreviewUrl) {
+            URL.revokeObjectURL(selectedPostPhotoPreviewUrl);
+            selectedPostPhotoPreviewUrl = "";
+        }
+        postPhotoPreviewImage.removeAttribute("src");
+        currentPostPhotoPreview.hidden = true;
+        postPhotoUploadCard.hidden = false;
+    }
+
+    function resetPostModal() {
+        itemForm.reset();
+        editingPostId = null;
+        editingPhotoRecords = [];
+        removeExistingPostPhoto = false;
+        clearPostPhotoPreview();
+        postModalTitle.textContent = "Create Lost / Found Post";
+        publishPostButtonText.textContent = "Publish Post";
+        editPostDisclaimer.hidden = true;
+    }
+
+    async function openPostEditor(postId) {
+        const { data: post, error } = await supabaseClient.from("lost_found_posts")
+            .select("id,post_type,name,location,event_date,description,edit_count")
+            .eq("id", postId).single();
+        if (error) {
+            showMessage(error.message, "Unable to edit post");
+            return;
+        }
+        const { data: photos, error: photoError } = await supabaseClient.from("post_photos")
+            .select("id,storage_path,sort_order").eq("post_id", postId).order("sort_order");
+        if (photoError) {
+            showMessage(photoError.message, "Unable to edit post");
+            return;
+        }
+        resetPostModal();
+        editingPostId = post.id;
+        editingPhotoRecords = photos || [];
+        document.getElementById("itemType").value = post.post_type;
+        document.getElementById("itemName").value = post.name;
+        document.getElementById("location").value = post.location || "";
+        document.getElementById("date").value = post.event_date || "";
+        document.getElementById("description").value = post.description || "";
+        postModalTitle.textContent = "Edit Lost / Found Post";
+        publishPostButtonText.textContent = "Save Changes";
+        editPostDisclaimer.hidden = false;
+        if (editingPhotoRecords.length) {
+            const { data } = supabaseClient.storage.from("post-photos").getPublicUrl(editingPhotoRecords[0].storage_path);
+            showPostPhotoPreview(data.publicUrl);
+        }
+        postModal.style.display = "flex";
+    }
+
+    itemPhotoInput?.addEventListener("change", () => {
+        const file = itemPhotoInput.files[0];
+        if (!file) return;
+        const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+        if (!allowedTypes.includes(file.type) || file.size > 10 * 1024 * 1024) {
+            itemPhotoInput.value = "";
+            showMessage("Choose a JPG, PNG, WebP, or GIF image smaller than 10 MB.", "Invalid post photo");
+            return;
+        }
+        removeExistingPostPhoto = editingPhotoRecords.length > 0;
+        showPostPhotoPreview(URL.createObjectURL(file), true);
+    });
+
+    removePostPhotoButton?.addEventListener("click", () => {
+        if (itemPhotoInput.files.length) itemPhotoInput.value = "";
+        if (editingPhotoRecords.length) removeExistingPostPhoto = true;
+        clearPostPhotoPreview();
+    });
+
+    itemForm?.addEventListener("submit", async event => {
         event.preventDefault();
         const postType = document.getElementById("itemType").value;
         const name = document.getElementById("itemName").value.trim();
@@ -473,36 +1144,98 @@ async function initDashboard() {
             showMessage("Select a post type and enter an item name.");
             return;
         }
-        const { data: post, error } = await supabaseClient.from("lost_found_posts").insert({
-            owner_id: state.session.user.id,
+        const postValues = {
             post_type: postType,
             name,
             location: document.getElementById("location").value.trim(),
             event_date: document.getElementById("date").value || null,
             description: document.getElementById("description").value.trim()
-        }).select().single();
-        if (error) {
-            showMessage(error.message);
-            return;
-        }
-        const file = document.getElementById("itemPhoto").files[0];
-        if (file) {
-            const path = `${state.session.user.id}/${post.id}-${file.name}`;
-            const { error: uploadError } = await supabaseClient.storage.from("post-photos").upload(path, file);
-            if (!uploadError) {
-                await supabaseClient.from("post_photos").insert({ post_id: post.id, storage_path: path, sort_order: 0 });
+        };
+        const isNewPost = !editingPostId;
+        let post = null;
+        if (editingPostId) {
+            const { data, error } = await supabaseClient.from("lost_found_posts")
+                .update(postValues).eq("id", editingPostId).select().single();
+            if (error) {
+                showMessage(error.message, "Unable to save post");
+                return;
             }
+            post = data;
+        } else {
+            const { data, error } = await supabaseClient.from("lost_found_posts").insert({
+                ...postValues,
+                owner_id: state.session.user.id
+            }).select().single();
+            if (error) {
+                showMessage(error.message, "Unable to publish post");
+                return;
+            }
+            post = data;
         }
-        document.getElementById("postModal").style.display = "none";
-        event.target.reset();
+        const file = itemPhotoInput.files[0];
+        if (file) {
+            const path = `${state.session.user.id}/${post.id}-${Date.now()}.${file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1]}`;
+            const { error: uploadError } = await supabaseClient.storage.from("post-photos").upload(path, file);
+            if (uploadError) {
+                showMessage(`The post was saved, but its photo could not be uploaded: ${uploadError.message}`, "Photo upload failed");
+                if (isNewPost) {
+                    postModal.style.display = "none";
+                    resetPostModal();
+                }
+                await loadPosts(state);
+                return;
+            }
+            if (editingPhotoRecords.length && removeExistingPostPhoto) {
+                const photoIds = editingPhotoRecords.map(photo => photo.id);
+                const { error: deleteRowError } = await supabaseClient.from("post_photos").delete().in("id", photoIds);
+                if (deleteRowError) {
+                    await supabaseClient.storage.from("post-photos").remove([path]);
+                    showMessage(`The post was saved, but its previous photo could not be replaced: ${deleteRowError.message}`, "Photo update failed");
+                    return;
+                }
+                const { error: deleteFileError } = await supabaseClient.storage.from("post-photos")
+                    .remove(editingPhotoRecords.map(photo => photo.storage_path));
+                if (deleteFileError) console.error("Unable to remove the previous post photo:", deleteFileError);
+            }
+            const { error: photoRowError } = await supabaseClient.from("post_photos").insert({
+                post_id: post.id,
+                storage_path: path,
+                sort_order: 0
+            });
+            if (photoRowError) {
+                await supabaseClient.storage.from("post-photos").remove([path]);
+                showMessage(`The post was saved, but its photo could not be attached: ${photoRowError.message}`, "Photo update failed");
+                if (isNewPost) {
+                    postModal.style.display = "none";
+                    resetPostModal();
+                }
+                await loadPosts(state);
+                return;
+            }
+        } else if (editingPhotoRecords.length && removeExistingPostPhoto) {
+            const photoIds = editingPhotoRecords.map(photo => photo.id);
+            const { error: deleteRowError } = await supabaseClient.from("post_photos").delete().in("id", photoIds);
+            if (deleteRowError) {
+                showMessage(deleteRowError.message, "Unable to remove post photo");
+                return;
+            }
+            const { error: deleteFileError } = await supabaseClient.storage.from("post-photos")
+                .remove(editingPhotoRecords.map(photo => photo.storage_path));
+            if (deleteFileError) console.error("Unable to remove post photo from storage:", deleteFileError);
+        }
+        postModal.style.display = "none";
+        resetPostModal();
         await loadPosts(state);
+        showMessage(isNewPost ? "Your post has been published." : "Your post has been updated.", "Success");
     });
 
     document.getElementById("openPostModalBtn")?.addEventListener("click", () => {
-        document.getElementById("postModal").style.display = "flex";
+        resetPostModal();
+        postModal.style.display = "flex";
     });
     document.getElementById("closePostModalBtn")?.addEventListener("click", () => {
-        document.getElementById("postModal").style.display = "none";
+        postModal.style.display = "none";
+        resetPostModal();
     });
 
     document.getElementById("itemsContainer")?.addEventListener("click", async event => {
@@ -511,75 +1244,165 @@ async function initDashboard() {
         const card = actionButton.closest(".item-card");
         const postId = card.dataset.postId;
         const action = actionButton.dataset.action;
+        if (action === "view-photo") {
+            activePhotoUrls = postPhotoUrls.get(postId) || [];
+            if (activePhotoUrls.length) {
+                showPhotoViewerImage(Number(actionButton.dataset.photoIndex) || 0);
+                photoViewer.style.display = "flex";
+            }
+            return;
+        }
+        if (action === "reply-comment") {
+            const form = actionButton.closest(".comment-item-card").querySelector("[data-reply-form]");
+            form.hidden = !form.hidden;
+            if (!form.hidden) form.querySelector("[data-reply-input]").focus();
+            return;
+        }
+        if (action === "show-more-comments") {
+            expandedPostComments.add(postId);
+            await loadPosts(state);
+            return;
+        }
+        if (action === "show-more-replies") {
+            expandedCommentReplies.add(actionButton.closest(".comment-item-card").dataset.commentId);
+            await loadPosts(state);
+            return;
+        }
+        if (action === "send-reply") {
+            const commentCard = actionButton.closest(".comment-item-card");
+            const replyInput = commentCard.querySelector("[data-reply-input]");
+            if (!replyInput.value.trim()) return;
+            const { error } = await supabaseClient.from("post_comments").insert({
+                post_id: postId,
+                author_id: state.session.user.id,
+                parent_comment_id: commentCard.dataset.commentId,
+                reply_to_comment_id: commentCard.dataset.commentId,
+                text: replyInput.value.trim()
+            });
+            if (error) {
+                showMessage(error.message, "Reply failed");
+                return;
+            }
+        }
         if (action === "edit-post") {
-            const { data: post } = await supabaseClient
-                .from("lost_found_posts")
-                .select("post_type,name,location,event_date,description")
-                .eq("id", postId)
-                .single();
-            const name = window.prompt("Item name:", post.name);
-            if (name === null) return;
-            const location = window.prompt("Location:", post.location || "");
-            if (location === null) return;
-            const description = window.prompt("Description:", post.description || "");
-            if (description === null) return;
-            const { error } = await supabaseClient.from("lost_found_posts").update({
-                name: name.trim(),
-                location: location.trim(),
-                description: description.trim()
-            }).eq("id", postId);
-            if (error) showMessage(error.message);
+            await openPostEditor(postId);
+            return;
         }
         if (action === "delete-post") {
-            if (!confirm("Delete this post?")) return;
-            await supabaseClient.from("lost_found_posts").delete().eq("id", postId);
+            if (!await requestActionConfirmation("Delete post", "Are you sure you want to delete this post?", "Delete")) return;
+            const { data: photos, error: photosError } = await supabaseClient.from("post_photos")
+                .select("storage_path").eq("post_id", postId);
+            if (photosError) {
+                showMessage(photosError.message, "Unable to delete post");
+                return;
+            }
+            const { error } = await supabaseClient.from("lost_found_posts").delete().eq("id", postId);
+            if (error) {
+                showMessage(error.message, "Unable to delete post");
+                return;
+            }
+            const paths = (photos || []).map(photo => photo.storage_path);
+            if (paths.length) {
+                const { error: storageError } = await supabaseClient.storage.from("post-photos").remove(paths);
+                if (storageError) console.error("Unable to remove post photos from storage:", storageError);
+            }
         }
         if (action === "toggle-post") {
-            const { data: post } = await supabaseClient.from("lost_found_posts").select("status").eq("id", postId).single();
-            await supabaseClient.from("lost_found_posts").update({
+            const { data: post, error: fetchError } = await supabaseClient.from("lost_found_posts").select("status").eq("id", postId).single();
+            if (fetchError) {
+                showMessage(fetchError.message, "Unable to update post");
+                return;
+            }
+            const { error } = await supabaseClient.from("lost_found_posts").update({
                 status: post.status === "ACTIVE" ? "RESOLVED" : "ACTIVE"
             }).eq("id", postId);
+            if (error) {
+                showMessage(error.message, "Unable to update post");
+                return;
+            }
         }
         if (action === "report-post") {
-            const reason = window.prompt("Why are you reporting this post?");
+            const reason = await requestTextInput("Report post", "Tell us why you are reporting this post.", "Report reason", "Submit report");
             if (!reason) return;
-            const { data: post } = await supabaseClient.from("lost_found_posts").select("name").eq("id", postId).single();
-            await supabaseClient.from("reports").insert({
+            const { data: post, error: fetchError } = await supabaseClient.from("lost_found_posts").select("name,owner_id").eq("id", postId).single();
+            if (fetchError) {
+                showMessage(fetchError.message, "Unable to report post");
+                return;
+            }
+            const { error } = await supabaseClient.from("reports").insert({
                 reporter_id: state.session.user.id,
                 target_type: "POST",
                 post_id: postId,
                 post_name_snapshot: post.name,
+                reported_user_id: post.owner_id,
                 reason: reason.trim()
             });
+            if (error) {
+                showMessage(error.message, "Unable to report post");
+                return;
+            }
         }
         if (action === "add-comment") {
             const input = card.querySelector("[data-comment-input]");
             if (!input.value.trim()) return;
-            await supabaseClient.from("post_comments").insert({
+            const { error } = await supabaseClient.from("post_comments").insert({
                 post_id: postId,
                 author_id: state.session.user.id,
                 text: input.value.trim()
             });
+            if (error) {
+                showMessage(error.message, "Comment failed");
+                return;
+            }
         }
         if (action === "report-comment") {
             const commentId = actionButton.closest("[data-comment-id]").dataset.commentId;
-            const reason = window.prompt("Why are you reporting this comment?");
+            const reason = await requestTextInput("Report comment", "Tell us why you are reporting this comment or reply.", "Report reason", "Submit report");
             if (!reason) return;
-            const { data: comment } = await supabaseClient.from("post_comments").select("text,author_id").eq("id", commentId).single();
-            await supabaseClient.from("reports").insert({
+            const { data: comment, error: fetchError } = await supabaseClient.from("post_comments")
+                .select("text,author_id,parent_comment_id").eq("id", commentId).single();
+            if (fetchError) {
+                showMessage(fetchError.message, "Unable to report comment");
+                return;
+            }
+            const { error } = await supabaseClient.from("reports").insert({
                 reporter_id: state.session.user.id,
-                target_type: "COMMENT",
+                target_type: comment.parent_comment_id ? "REPLY" : "COMMENT",
                 post_id: postId,
                 comment_id: commentId,
                 reported_content_snapshot: comment.text,
                 reported_user_id: comment.author_id,
                 reason: reason.trim()
             });
+            if (error) {
+                showMessage(error.message, "Unable to report comment");
+                return;
+            }
         }
         if (action === "delete-comment") {
             const commentId = actionButton.closest("[data-comment-id]").dataset.commentId;
-            if (!confirm("Delete this comment?")) return;
-            await supabaseClient.from("post_comments").delete().eq("id", commentId);
+            if (!await requestActionConfirmation("Delete comment", "Are you sure you want to delete this comment?", "Delete")) return;
+            const { error } = await supabaseClient.from("post_comments").delete().eq("id", commentId);
+            if (error) {
+                showMessage(error.message, "Unable to delete comment");
+                return;
+            }
+        }
+        if (action === "edit-comment") {
+            const commentId = actionButton.closest("[data-comment-id]").dataset.commentId;
+            const commentText = actionButton.closest(".comment-item-card").querySelector(".comment-content p").textContent;
+            const updatedText = await requestTextInput("Edit comment", "Update the text of your comment.", "Comment", "Save changes", commentText);
+            if (updatedText === null) return;
+            if (!updatedText.trim()) {
+                showMessage("A comment cannot be empty.", "Invalid comment");
+                return;
+            }
+            const { error } = await supabaseClient.from("post_comments")
+                .update({ text: updatedText.trim() }).eq("id", commentId);
+            if (error) {
+                showMessage(error.message, "Unable to edit comment");
+                return;
+            }
         }
         await loadPosts(state);
     });
@@ -587,22 +1410,76 @@ async function initDashboard() {
     document.getElementById("notifNavButton")?.addEventListener("click", async () => {
         const modal = document.getElementById("notificationsModal");
         const list = document.getElementById("notificationsList");
-        const { data } = await supabaseClient.from("notifications")
+        const { data, error } = await supabaseClient.from("notifications")
             .select("*").eq("recipient_id", state.session.user.id)
             .order("created_at", { ascending: false });
+        if (error) {
+            showMessage(error.message, "Unable to load notifications");
+            return;
+        }
         list.innerHTML = data?.length ? data.map(notification =>
-            `<article class="notification-entry${notification.read_at ? "" : " notification-entry-unread"}">
-               <p>${escapeHtml(notification.message)}</p>
-               <time>${escapeHtml(new Date(notification.created_at).toLocaleString())}</time>
+            `<article class="notification-entry${notification.read_at ? "" : " notification-entry-unread"}"
+                data-notification-id="${escapeHtml(notification.id)}"
+                data-post-id="${escapeHtml(notification.post_id || "")}"
+                data-comment-id="${escapeHtml(notification.comment_id || "")}"
+                ${notification.post_id ? `role="button" tabindex="0"` : ""}>
+               <span class="notification-entry-icon" aria-hidden="true">●</span>
+               <div class="notification-entry-content">
+                 <p>${escapeHtml(notification.message)}</p>
+                 <time class="notification-entry-date">${escapeHtml(new Date(notification.created_at).toLocaleString())}</time>
+               </div>
              </article>`).join("") :
             `<p class="notifications-empty">You have no notifications yet.</p>`;
         modal.style.display = "flex";
-        await supabaseClient.from("notifications").update({ read_at: new Date().toISOString() })
+        const { error: readError } = await supabaseClient.from("notifications").update({ read_at: new Date().toISOString() })
             .eq("recipient_id", state.session.user.id).is("read_at", null);
+        if (readError) showMessage(readError.message, "Unable to mark notifications as read");
         await loadNotifications(state);
+    });
+    const notificationsList = document.getElementById("notificationsList");
+    notificationsList?.addEventListener("click", async event => {
+        const entry = event.target.closest("[data-notification-id][data-post-id]");
+        if (!entry || !entry.dataset.postId) return;
+        document.getElementById("notificationsModal").style.display = "none";
+        if (entry.dataset.commentId) {
+            expandedPostComments.add(entry.dataset.postId);
+            let currentCommentId = entry.dataset.commentId;
+            for (let depth = 0; currentCommentId && depth < 30; depth++) {
+                const { data: comment, error } = await supabaseClient.from("post_comments")
+                    .select("parent_comment_id").eq("id", currentCommentId).maybeSingle();
+                if (error) {
+                    showMessage(error.message, "Unable to open notification");
+                    return;
+                }
+                if (!comment?.parent_comment_id) break;
+                expandedCommentReplies.add(comment.parent_comment_id);
+                currentCommentId = comment.parent_comment_id;
+            }
+            await loadPosts(state);
+        }
+        showDashboardView("home");
+        window.setTimeout(() => {
+            const postCard = Array.from(document.querySelectorAll(".item-card[data-post-id]"))
+                .find(card => card.dataset.postId === entry.dataset.postId);
+            if (!postCard) return;
+            postCard.scrollIntoView({ behavior: "auto", block: "center" });
+            const comment = Array.from(postCard.querySelectorAll("[data-comment-id]"))
+                .find(row => row.dataset.commentId === entry.dataset.commentId);
+            (comment || postCard).classList.add("notification-target-highlight");
+            window.setTimeout(() => (comment || postCard).classList.remove("notification-target-highlight"), 1800);
+        }, 0);
+    });
+    notificationsList?.addEventListener("keydown", event => {
+        if ((event.key === "Enter" || event.key === " ") && event.target.matches("[role='button']")) {
+            event.preventDefault();
+            event.target.click();
+        }
     });
     document.getElementById("closeNotificationsBtn")?.addEventListener("click", () => {
         document.getElementById("notificationsModal").style.display = "none";
+    });
+    document.getElementById("notificationsModal")?.addEventListener("click", event => {
+        if (event.target.id === "notificationsModal") event.currentTarget.style.display = "none";
     });
 }
 
@@ -610,6 +1487,11 @@ async function initAdmin() {
     const state = await requireAuth("admin");
     if (!state) return;
     document.getElementById("adminLogoutButton")?.addEventListener("click", logout);
+    let accountSearch = "";
+    let usernameRequestSearch = "";
+    let reportFilter = "POST";
+    let reportSort = "newest";
+    let loadedReports = [];
 
     async function loadAccounts() {
         const container = document.getElementById("adminAccountsContainer");
@@ -618,7 +1500,15 @@ async function initAdmin() {
             container.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
             return;
         }
-        container.innerHTML = profiles.map(profile => `
+        const filteredProfiles = profiles.filter(profile =>
+            [profile.full_name, profile.username, profile.email, profile.role]
+                .some(value => String(value || "").toLowerCase().includes(accountSearch.toLowerCase().trim()))
+        );
+        container.innerHTML = `
+          <div class="search-box reported-search-box" style="margin-bottom:16px">
+            <input type="search" id="adminAccountSearch" placeholder="Search accounts..." aria-label="Search accounts">
+          </div>
+          ${filteredProfiles.length ? filteredProfiles.map(profile => `
             <article class="item-card" data-user-id="${profile.id}" data-disabled="${profile.is_disabled ? "true" : "false"}">
                 <span class="status-badge">${escapeHtml(profile.role)}${profile.is_disabled ? " Â· Disabled" : ""}</span>
                 <h3>${escapeHtml(profile.full_name || profile.username)}</h3>
@@ -629,17 +1519,33 @@ async function initAdmin() {
                   <button class="delete-button" data-admin-action="disable-user">${profile.is_disabled ? "Enable" : "Disable"}</button>
                   <button class="delete-button" data-admin-action="delete-user">Delete Account</button>
                 </div>
-            </article>`).join("");
+            </article>`).join("") : `<div class="no-items"><p>No matching accounts.</p></div>`}`;
+        const searchInput = document.getElementById("adminAccountSearch");
+        searchInput.value = accountSearch;
+        searchInput.addEventListener("input", async () => {
+            accountSearch = searchInput.value;
+            await loadAccounts();
+            await loadPasswordRequests();
+        });
     }
 
     async function loadUsernameRequests() {
         const container = document.getElementById("usernameRequestsContainer");
-        const { data } = await supabaseClient
+        const { data, error } = await supabaseClient
             .from("username_change_requests")
             .select("*, user:profiles(full_name,username)")
             .eq("status", "PENDING")
             .order("requested_at");
-        container.innerHTML = data?.length ? data.map(request => `
+        if (error) {
+            container.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
+            return;
+        }
+        const filteredRequests = (data || []).filter(request =>
+            [request.user?.full_name, request.current_username, request.requested_username]
+                .some(value => String(value || "").toLowerCase().includes(usernameRequestSearch.toLowerCase().trim()))
+        );
+        document.getElementById("usernameReqCount").innerHTML = `<span>●</span> Requests (${filteredRequests.length})`;
+        container.innerHTML = filteredRequests.length ? filteredRequests.map(request => `
             <article class="item-card" data-request-id="${request.id}">
                 <h3>${escapeHtml(request.user?.full_name || request.current_username)}</h3>
                 <p><strong>Current:</strong> ${escapeHtml(request.current_username)}</p>
@@ -654,13 +1560,21 @@ async function initAdmin() {
 
     async function loadPasswordRequests() {
         const container = document.getElementById("adminAccountsContainer");
-        const { data } = await supabaseClient
+        const { data, error } = await supabaseClient
             .from("password_reset_requests")
             .select("*, user:profiles(id,username,full_name)")
             .eq("status", "PENDING")
             .order("requested_at");
-        if (data?.length) {
-            container.insertAdjacentHTML("afterbegin", data.map(request => `
+        if (error) {
+            showMessage(error.message, "Unable to load password requests");
+            return;
+        }
+        const filteredRequests = (data || []).filter(request =>
+            [request.user?.username, request.user?.full_name, request.requested_at]
+                .some(value => String(value || "").toLowerCase().includes(accountSearch.toLowerCase().trim()))
+        );
+        if (filteredRequests.length) {
+            container.insertAdjacentHTML("afterbegin", filteredRequests.map(request => `
               <article class="item-card" data-reset-user-id="${request.user_id}">
                 <h3>Password reset: ${escapeHtml(request.user?.username || "")}</h3>
                 <button class="primary-button" data-admin-action="reset-password">Provide Temporary Password</button>
@@ -675,18 +1589,39 @@ async function initAdmin() {
             .from("reports")
             .select("*")
             .eq("status", "PENDING")
-            .order("created_at", { ascending: false });
+            .order("created_at");
         if (error) {
             container.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
             return;
         }
-        container.innerHTML = data?.length ? data.map(report => `
+        const search = document.getElementById("adminSearchInput").value.toLowerCase().trim();
+        loadedReports = (data || []).filter(report =>
+            reportFilter === "POST"
+                ? report.target_type === "POST"
+                : report.target_type === "COMMENT" || report.target_type === "REPLY"
+        ).filter(report =>
+            [report.post_name_snapshot, report.reported_content_snapshot, report.reason]
+                .some(value => String(value || "").toLowerCase().includes(search))
+        );
+        const targetKey = report => report.comment_id ? `comment:${report.comment_id}` : `post:${report.post_id}`;
+        const reportCounts = new Map();
+        loadedReports.forEach(report => reportCounts.set(targetKey(report), (reportCounts.get(targetKey(report)) || 0) + 1));
+        loadedReports.sort((a, b) => {
+            if (reportSort === "most" || reportSort === "least") {
+                const countDifference = (reportCounts.get(targetKey(b)) || 0) - (reportCounts.get(targetKey(a)) || 0);
+                return reportSort === "most" ? countDifference : -countDifference;
+            }
+            const dateDifference = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+            return reportSort === "oldest" ? dateDifference : -dateDifference;
+        });
+        container.innerHTML = loadedReports.length ? loadedReports.map(report => `
             <article class="item-card" data-report-id="${report.id}" data-post-id="${report.post_id || ""}" data-comment-id="${report.comment_id || ""}">
                 <span class="item-type">Reported ${escapeHtml(report.target_type)}</span>
                 <h3>${escapeHtml(report.post_name_snapshot || "Reported content")}</h3>
                 ${report.reported_content_snapshot ? `<p>${escapeHtml(report.reported_content_snapshot)}</p>` : ""}
                 <p><strong>Reason:</strong> ${escapeHtml(report.reason)}</p>
                 <div class="admin-actions">
+                  <button class="primary-button" data-report-action="preview">View Content</button>
                   <button class="dismiss-button" data-report-action="dismiss">Dismiss</button>
                   <button class="delete-button" data-report-action="delete">Delete Content</button>
                 </div>
@@ -694,43 +1629,212 @@ async function initAdmin() {
             `<div class="no-items"><p>No reported content at the moment.</p></div>`;
     }
 
+    async function showReportPreview(report) {
+        const body = document.getElementById("reportedPostPreviewBody");
+        const title = document.getElementById("reportedPostPreviewTitle");
+        let content = `<p><strong>Report reason:</strong> ${escapeHtml(report.reason)}</p>`;
+        if (report.post_id) {
+            const { data: post, error } = await supabaseClient.from("lost_found_posts")
+                .select("name,post_type,location,event_date,description,owner:profiles(full_name,username)")
+                .eq("id", report.post_id).maybeSingle();
+            if (error) {
+                showMessage(error.message, "Unable to load reported content");
+                return;
+            }
+            if (post) {
+                title.textContent = post.name;
+                content += `<p><strong>${escapeHtml(post.post_type)}:</strong> ${escapeHtml(post.name)}</p>
+                    <p><strong>Posted by:</strong> ${escapeHtml(post.owner?.full_name || post.owner?.username || "Unknown user")}</p>
+                    ${post.location ? `<p><strong>Location:</strong> ${escapeHtml(post.location)}</p>` : ""}
+                    ${post.event_date ? `<p><strong>Date:</strong> ${escapeHtml(post.event_date)}</p>` : ""}
+                    ${post.description ? `<p>${escapeHtml(post.description)}</p>` : ""}`;
+                const { data: photos, error: photoError } = await supabaseClient.from("post_photos")
+                    .select("storage_path,sort_order").eq("post_id", report.post_id).order("sort_order");
+                if (photoError) {
+                    showMessage(photoError.message, "Unable to load reported content");
+                    return;
+                }
+                content += (photos || []).map(photo => {
+                    const url = supabaseClient.storage.from("post-photos").getPublicUrl(photo.storage_path).data.publicUrl;
+                    return `<img src="${escapeHtml(url)}" alt="Reported item photo" style="max-width:100%;border-radius:12px;margin-top:12px">`;
+                }).join("");
+            } else {
+                content += `<p>${escapeHtml(report.post_name_snapshot || "The reported post has already been removed.")}</p>`;
+            }
+        }
+        if (report.comment_id) {
+            const { data: comment, error } = await supabaseClient.from("post_comments")
+                .select("text,author:profiles(full_name,username)").eq("id", report.comment_id).maybeSingle();
+            if (error) {
+                showMessage(error.message, "Unable to load reported comment");
+                return;
+            }
+            title.textContent = report.target_type === "REPLY" ? "Reported reply" : "Reported comment";
+            content += `<p><strong>Content:</strong> ${escapeHtml(comment?.text || report.reported_content_snapshot || "The reported comment has already been removed.")}</p>
+                <p><strong>Author:</strong> ${escapeHtml(comment?.author?.full_name || comment?.author?.username || "Unknown user")}</p>`;
+        }
+        body.innerHTML = content;
+        document.getElementById("reportedPostPreviewModal").style.display = "flex";
+    }
+
+    function requestTemporaryPassword() {
+        const modal = document.getElementById("actionConfirmationModal");
+        const title = document.getElementById("actionConfirmationTitle");
+        const message = document.getElementById("actionConfirmationMessage");
+        const inputField = document.getElementById("actionConfirmationInputField");
+        const input = document.getElementById("actionConfirmationInput");
+        const toggle = input.parentElement.querySelector(".password-visibility-toggle");
+        const errorText = document.getElementById("actionConfirmationInputError");
+        const cancel = document.getElementById("actionConfirmationCancel");
+        const confirmButton = document.getElementById("actionConfirmationConfirm");
+        title.textContent = "Reset account password";
+        message.textContent = "Enter a temporary password with at least 8 characters.";
+        inputField.style.display = "block";
+        inputField.querySelector("label").textContent = "Temporary password";
+        errorText.textContent = "";
+        input.value = "";
+        confirmButton.textContent = "Reset Password";
+        modal.style.display = "flex";
+        input.focus();
+        return new Promise(resolve => {
+            const finish = value => {
+                cancel.removeEventListener("click", onCancel);
+                confirmButton.removeEventListener("click", onConfirm);
+                modal.style.display = "none";
+                inputField.style.display = "none";
+                input.value = "";
+                input.type = "password";
+                if (toggle) {
+                    toggle.hidden = false;
+                    toggle.setAttribute("aria-label", "Show password");
+                    toggle.setAttribute("aria-pressed", "false");
+                    toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+                }
+                confirmButton.textContent = "Delete";
+                resolve(value);
+            };
+            const onCancel = () => finish(null);
+            const onConfirm = () => {
+                if (input.value.length < 8) {
+                    errorText.textContent = "Password must be at least 8 characters.";
+                    input.focus();
+                    return;
+                }
+                finish(input.value);
+            };
+            cancel.addEventListener("click", onCancel);
+            confirmButton.addEventListener("click", onConfirm);
+        });
+    }
+
     await loadAccounts();
     await loadPasswordRequests();
     await loadUsernameRequests();
     await loadReports();
 
+    document.querySelectorAll(".admin-tab-btn").forEach(button => button.addEventListener("click", () => {
+        document.querySelectorAll(".admin-tab-btn").forEach(tab => tab.classList.toggle("active", tab === button));
+        document.querySelectorAll(".admin-group-panel").forEach(panel => {
+            panel.style.display = panel.id === button.dataset.target ? "block" : "none";
+            panel.classList.toggle("active-panel", panel.id === button.dataset.target);
+        });
+    }));
+    document.getElementById("adminRequestSearch")?.addEventListener("input", event => {
+        usernameRequestSearch = event.target.value;
+        loadUsernameRequests();
+    });
+    const reportSearchInput = document.getElementById("adminSearchInput");
+    reportSearchInput?.addEventListener("input", loadReports);
+    const reportTabs = [
+        [document.getElementById("reportedPostsTab"), "POST"],
+        [document.getElementById("reportedCommentsTab"), "COMMENT"]
+    ];
+    reportTabs.forEach(([button, filter]) => button?.addEventListener("click", () => {
+        reportFilter = filter;
+        reportTabs.forEach(([tab]) => {
+            tab.classList.toggle("active", tab === button);
+            tab.setAttribute("aria-selected", String(tab === button));
+        });
+        reportSearchInput.placeholder = filter === "POST" ? "Search reported posts..." : "Search reported comments...";
+        loadReports();
+    }));
+    const reportSortButton = document.getElementById("reportSortButton");
+    const reportSortMenu = document.getElementById("reportSortMenu");
+    reportSortButton?.addEventListener("click", () => {
+        reportSortMenu.hidden = !reportSortMenu.hidden;
+        reportSortButton.setAttribute("aria-expanded", String(!reportSortMenu.hidden));
+    });
+    reportSortMenu?.querySelectorAll("[data-report-sort]").forEach(option => option.addEventListener("click", () => {
+        reportSort = option.dataset.reportSort;
+        reportSortMenu.querySelectorAll("[role='menuitemradio']").forEach(item =>
+            item.setAttribute("aria-checked", String(item === option))
+        );
+        reportSortMenu.hidden = true;
+        reportSortButton.setAttribute("aria-expanded", "false");
+        loadReports();
+    }));
+    document.getElementById("closeReportedPostPreview")?.addEventListener("click", () => {
+        document.getElementById("reportedPostPreviewModal").style.display = "none";
+    });
+    document.getElementById("reportedPostPreviewModal")?.addEventListener("click", event => {
+        if (event.target.id === "reportedPostPreviewModal") event.currentTarget.style.display = "none";
+    });
+
     document.getElementById("adminAccountsContainer")?.addEventListener("click", async event => {
         const button = event.target.closest("[data-admin-action]");
         if (!button) return;
         const card = button.closest("[data-user-id],[data-reset-user-id]");
+        if (!card) return;
         const userId = card.dataset.userId || card.dataset.resetUserId;
         const action = button.dataset.adminAction;
         if (action === "reset-password") {
-            const password = window.prompt("Enter a temporary password (minimum 8 characters):");
+            const password = await requestTemporaryPassword();
             if (!password) return;
-            const { data, error } = await supabaseClient.functions.invoke("admin-users", {
+            const { error } = await supabaseClient.functions.invoke("admin-users", {
                 body: { action: "reset_password", userId, password }
             });
-            showMessage(error ? error.message : "Temporary password assigned.");
+            if (error) {
+                showMessage(error.message, "Password reset failed");
+                return;
+            }
+            if (card.dataset.resetUserId) {
+                const { error: requestError } = await supabaseClient.from("password_reset_requests").update({
+                    status: "APPROVED", reviewed_at: new Date().toISOString(), reviewed_by: state.session.user.id
+                }).eq("user_id", userId).eq("status", "PENDING");
+                if (requestError) showMessage(requestError.message, "Password reset request update failed");
+            }
+            showMessage("Temporary password assigned.", "Password reset");
         }
         if (action === "disable-user") {
             const currentlyDisabled = card.dataset.disabled === "true";
-            const { data, error } = await supabaseClient.functions.invoke("admin-users", {
+            const { error } = await supabaseClient.functions.invoke("admin-users", {
                 body: { action: "disable_user", userId, disabled: !currentlyDisabled }
             });
-            showMessage(error ? error.message : "Account status updated.");
+            if (error) {
+                showMessage(error.message, "Account update failed");
+                return;
+            }
+            showMessage("Account status updated.");
         }
         if (action === "delete-user") {
-            if (!confirm("Delete this account permanently?")) return;
-            const { data, error } = await supabaseClient.functions.invoke("admin-users", {
+            if (!await requestActionConfirmation("Delete account", "Delete this account permanently?", "Delete Account")) return;
+            const { error } = await supabaseClient.functions.invoke("admin-users", {
                 body: { action: "delete_user", userId }
             });
-            showMessage(error ? error.message : "Account deleted.");
+            if (error) {
+                showMessage(error.message, "Account deletion failed");
+                return;
+            }
+            showMessage("Account deleted.");
         }
         if (action === "dismiss-reset") {
-            await supabaseClient.from("password_reset_requests").update({
+            const { error } = await supabaseClient.from("password_reset_requests").update({
                 status: "DISMISSED", reviewed_at: new Date().toISOString(), reviewed_by: state.session.user.id
             }).eq("user_id", userId).eq("status", "PENDING");
+            if (error) {
+                showMessage(error.message, "Unable to dismiss request");
+                return;
+            }
         }
         await loadAccounts();
         await loadPasswordRequests();
@@ -744,7 +1848,7 @@ async function initAdmin() {
             ? "approve_username_change"
             : "deny_username_change";
         const { error } = await supabaseClient.rpc(rpc, { p_request_id: requestId });
-        if (error) showMessage(error.message);
+        if (error) showMessage(error.message, "Unable to review username request");
         await loadUsernameRequests();
     });
 
@@ -753,24 +1857,65 @@ async function initAdmin() {
         if (!button) return;
         const card = button.closest("[data-report-id]");
         const reportId = card.dataset.reportId;
+        const report = loadedReports.find(entry => entry.id === reportId);
+        if (button.dataset.reportAction === "preview") {
+            if (report) await showReportPreview(report);
+            return;
+        }
         if (button.dataset.reportAction === "dismiss") {
-            await supabaseClient.from("reports").update({
+            const { error } = await supabaseClient.from("reports").update({
                 status: "DISMISSED",
                 reviewed_at: new Date().toISOString(),
                 reviewed_by: state.session.user.id
             }).eq("id", reportId);
-        } else {
-            if (!confirm("Delete the reported content?")) return;
-            if (card.dataset.commentId) {
-                await supabaseClient.from("post_comments").delete().eq("id", card.dataset.commentId);
-            } else if (card.dataset.postId) {
-                await supabaseClient.from("lost_found_posts").delete().eq("id", card.dataset.postId);
+            if (error) {
+                showMessage(error.message, "Unable to dismiss report");
+                return;
             }
-            await supabaseClient.from("reports").update({
+        } else {
+            if (!await requestActionConfirmation("Delete reported content", "Delete the content and resolve its pending reports?", "Delete Content")) return;
+            const targetColumn = card.dataset.commentId ? "comment_id" : "post_id";
+            const targetId = card.dataset.commentId || card.dataset.postId;
+            const { data: relatedReports, error: reportsError } = await supabaseClient.from("reports")
+                .select("id").eq(targetColumn, targetId).eq("status", "PENDING");
+            if (reportsError) {
+                showMessage(reportsError.message, "Unable to resolve reports");
+                return;
+            }
+            if (card.dataset.commentId) {
+                const { error } = await supabaseClient.from("post_comments").delete().eq("id", card.dataset.commentId);
+                if (error) {
+                    showMessage(error.message, "Unable to delete comment");
+                    return;
+                }
+            } else if (card.dataset.postId) {
+                const { data: photos, error: photoError } = await supabaseClient.from("post_photos")
+                    .select("storage_path").eq("post_id", card.dataset.postId);
+                if (photoError) {
+                    showMessage(photoError.message, "Unable to delete post");
+                    return;
+                }
+                const { error } = await supabaseClient.from("lost_found_posts").delete().eq("id", card.dataset.postId);
+                if (error) {
+                    showMessage(error.message, "Unable to delete post");
+                    return;
+                }
+                const paths = (photos || []).map(photo => photo.storage_path);
+                if (paths.length) {
+                    const { error: storageError } = await supabaseClient.storage.from("post-photos").remove(paths);
+                    if (storageError) console.error("Unable to remove moderated post photos:", storageError);
+                }
+            }
+            const relatedIds = (relatedReports || []).map(entry => entry.id);
+            const { error } = await supabaseClient.from("reports").update({
                 status: "RESOLVED",
                 reviewed_at: new Date().toISOString(),
                 reviewed_by: state.session.user.id
-            }).eq("id", reportId);
+            }).in("id", relatedIds);
+            if (error) {
+                showMessage(error.message, "Unable to resolve reports");
+                return;
+            }
         }
         await loadReports();
     });
