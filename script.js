@@ -1533,7 +1533,7 @@ async function initAdmin() {
         const container = document.getElementById("usernameRequestsContainer");
         const { data, error } = await supabaseClient
             .from("username_change_requests")
-            .select("*, user:profiles(full_name,username)")
+            .select("*, user:profiles!username_change_requests_user_id_fkey(full_name,username)")
             .eq("status", "PENDING")
             .order("requested_at");
         if (error) {
@@ -1562,7 +1562,7 @@ async function initAdmin() {
         const container = document.getElementById("adminAccountsContainer");
         const { data, error } = await supabaseClient
             .from("password_reset_requests")
-            .select("*, user:profiles(id,username,full_name)")
+            .select("*, user:profiles!password_reset_requests_user_id_fkey(id,username,full_name)")
             .eq("status", "PENDING")
             .order("requested_at");
         if (error) {
