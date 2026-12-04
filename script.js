@@ -467,12 +467,46 @@ if (document.body.classList.contains("login-page")) {
             showMessage("Enter your username or Student ID and password.");
             return;
         }
-        if (identifier.includes("@")) {
-            showMessage("Log in with your username or Student ID, not your email address.", "Username required");
+        const enteredEmail = identifier.includes("@");
+        let email = identifier;
+        if (enteredEmail) {
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error) {
+                if (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message)) {
+                    showMessage(`Verify ${email} before you can log in. Check your inbox for the confirmation link.`, "Email not verified");
+                    return;
+                }
+                showMessage(error.message, "Login failed");
+                return;
+            }
+
+            const { data: adminRows, error: adminLookupError } = await supabaseClient
+                .from("admin_users")
+                .select("user_id")
+                .eq("user_id", data.user.id)
+                .limit(1);
+            if (adminLookupError) {
+                const { error: signOutError } = await supabaseClient.auth.signOut();
+                if (signOutError) console.error("Unable to end unverified email session:", signOutError);
+                showMessage(adminLookupError.message, "Unable to verify administrator account");
+                return;
+            }
+            if (!adminRows?.length) {
+                const { error: signOutError } = await supabaseClient.auth.signOut();
+                if (signOutError) {
+                    console.error("Unable to end non-admin email session:", signOutError);
+                    showMessage("Email sign-in is reserved for the administrator. Please sign out, then use your username or Student ID.", "Email login not allowed");
+                    return;
+                }
+                showMessage("Only the designated administrator may log in with an email address. Please use your username or Student ID.", "Email login not allowed");
+                return;
+            }
+
+            window.location.href = "admin.html";
             return;
         }
 
-        const { data: email, error: lookupError } = await supabaseClient.rpc(
+        const { data: resolvedEmail, error: lookupError } = await supabaseClient.rpc(
             "lookup_password_reset_email",
             { p_identifier: identifier }
         );
@@ -480,10 +514,12 @@ if (document.body.classList.contains("login-page")) {
             showMessage(lookupError.message, "Login failed");
             return;
         }
-        if (!email) {
+        if (!resolvedEmail) {
             showMessage("Invalid username or password.", "Login failed");
             return;
         }
+        email = resolvedEmail;
+
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
         if (error) {
             if (error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message)) {
@@ -493,8 +529,17 @@ if (document.body.classList.contains("login-page")) {
             showMessage(error.message, "Login failed");
             return;
         }
-        const { data: adminRows } = await supabaseClient
-            .from("admin_users").select("user_id").eq("user_id", data.user.id).limit(1);
+        const { data: adminRows, error: adminLookupError } = await supabaseClient
+            .from("admin_users")
+            .select("user_id")
+            .eq("user_id", data.user.id)
+            .limit(1);
+        if (adminLookupError) {
+            const { error: signOutError } = await supabaseClient.auth.signOut();
+            if (signOutError) console.error("Unable to end session after admin lookup failure:", signOutError);
+            showMessage(adminLookupError.message, "Unable to verify account role");
+            return;
+        }
         window.location.href = adminRows?.length ? "admin.html" : "dashboard.html";
     });
 
