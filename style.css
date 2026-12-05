@@ -569,14 +569,23 @@ body {
 
 .notif-badge {
     position: absolute;
-    top: -5px;
-    right: -5px;
-    background: #ff4d4d;
+    z-index: 1;
+    top: -7px;
+    right: -7px;
+    display: inline-flex;
+    min-width: 19px;
+    height: 19px;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #fff;
+    background: #dc2626;
     color: white;
-    border-radius: 50%;
-    padding: 2px 6px;
+    border-radius: 999px;
+    padding: 0 5px;
     font-size: 10px;
     font-weight: bold;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 .notifications-backdrop {
@@ -1228,6 +1237,39 @@ body {
     }
 }
 
+.admin-username-request-card {
+    overflow: hidden;
+    padding-left: 27px;
+    border-color: #e0e8e2;
+    box-shadow: 0 8px 22px rgba(14, 72, 42, 0.07);
+}
+
+.admin-username-request-card::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: linear-gradient(180deg, #0a6038 0%, #1bb86b 100%);
+    content: "";
+}
+
+.admin-username-request-card .item-type {
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 8px;
+    padding: 5px 10px;
+    border: 1px solid #bcefd0;
+    border-radius: 999px;
+    background: #e2fbea;
+    color: #218354;
+    font-size: 11px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.admin-username-request-card h3 {
+    margin-top: 4px;
+}
+
 .admin-report-card {
     overflow: hidden;
     padding-left: 27px;
@@ -1267,6 +1309,14 @@ body {
     border-color: #c9ded1;
     background: #e8f2eb;
     color: #0a6038;
+}
+
+.admin-report-post .post-photo-gallery img {
+    display: block;
+    width: 100%;
+    max-height: 260px;
+    border-radius: 12px;
+    object-fit: cover;
 }
 
 .admin-report-card h3 {
@@ -1824,6 +1874,47 @@ body {
     font-weight: bold;
 }
 
+.author-name-row,
+.comment-author-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.author-name-row h4 {
+    margin: 0;
+}
+
+.role-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 18px;
+    padding: 2px 8px;
+    border: 1px solid #b7dec7;
+    border-radius: 999px;
+    background: #edf8f1;
+    color: #287a50;
+    font-size: 9px;
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+}
+
+.role-badge-faculty {
+    border-color: #b7c9ec;
+    background: #eef3fc;
+    color: #365d9e;
+}
+
+.role-badge-staff {
+    border-color: #ddc997;
+    background: #faf4df;
+    color: #846522;
+}
+
 .status-badge {
     padding: 5px 12px;
     border-radius: 14px;
@@ -1910,7 +2001,11 @@ body {
     transform: none;
 }
 
-#adminAccountsContainer .view-deletion-reason-button {
+#adminAccountsContainer .review-deletion-request-button,
+#adminAccountsContainer .deny-deletion-request-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 38px;
     padding: 0 15px;
     border: 1px solid #cfe0d6;
@@ -1921,11 +2016,33 @@ body {
     font-size: 12px;
     font-weight: bold;
     cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, transform 0.2s;
 }
 
-#adminAccountsContainer .view-deletion-reason-button:hover {
+#adminAccountsContainer .admin-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+#adminAccountsContainer .admin-actions > button {
+    width: auto;
+    min-width: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+#adminAccountsContainer .admin-actions > .primary-button {
+    padding: 0 18px;
+}
+
+#adminAccountsContainer .review-deletion-request-button:hover,
+#adminAccountsContainer .deny-deletion-request-button:hover {
     border-color: #a9cfb7;
     background: #e2fbea;
+    transform: translateY(-1px);
 }
 
 .account-deletion-box .delete-button:hover,
@@ -2541,6 +2658,7 @@ button:focus-visible {
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
+    margin-top: 3px;
 }
 
 .post-edited-label {
@@ -2650,6 +2768,7 @@ button:focus-visible {
 
 .comment-reply-form {
     display: flex;
+    flex-wrap: wrap;
     gap: 7px;
     margin-top: 8px;
 }
@@ -2665,14 +2784,35 @@ button:focus-visible {
     padding: 0 10px;
 }
 
-.comment-reply-form .primary-button {
-    width: auto;
+.comment-reply-form .comment-send-button,
+.comment-input-box .comment-send-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    min-width: 38px;
+    flex: 0 0 38px;
+    padding: 0;
+}
+
+.comment-reply-form .comment-send-button {
     height: 34px;
-    padding: 0 12px;
+}
+
+.comment-post-status {
+    flex: 0 0 100%;
+    color: #89958d;
+    font-size: 10px;
+    line-height: 1.3;
+}
+
+.comment-post-status[hidden] {
+    display: none;
 }
 
 .comment-input-box {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 10px;
 }
@@ -2686,10 +2826,10 @@ button:focus-visible {
     flex: 1;
 }
 
-.comment-input-box .comment-send-button {
-    width: auto;
-    flex: 0 0 auto;
-    padding: 0 20px;
+.comment-send-button svg {
+    display: block;
+    width: 18px;
+    height: 18px;
 }
 
 /* =========================================================
@@ -2778,7 +2918,9 @@ footer span {
 
 .admin-actions .primary-button {
     width: auto;
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+    padding: 0 18px;
+    white-space: nowrap;
 }
 
 #usernameRequestsContainer .admin-actions button {

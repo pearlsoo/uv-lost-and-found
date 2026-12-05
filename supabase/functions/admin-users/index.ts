@@ -142,6 +142,29 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "Admin privileges required" }, 403);
   }
 
+  if (action === "deny_deletion_request") {
+    const requestId = typeof body.requestId === "string" ? body.requestId : "";
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (!requestId) return jsonResponse({ error: "Account deletion request ID is required" }, 400);
+    if (!reason || reason.length > 1000) {
+      return jsonResponse({ error: "The denial reason must be between 1 and 1000 characters" }, 400);
+    }
+
+    const { error } = await admin.rpc("deny_account_deletion_request", {
+      p_request_id: requestId,
+      p_reviewed_by: callerData.user.id,
+      p_reviewed_reason: reason,
+    });
+    if (error) {
+      const isNoLongerPending = error.message.includes("Pending account deletion request not found");
+      return jsonResponse(
+        { error: isNoLongerPending ? "This account deletion request is no longer pending" : error.message },
+        isNoLongerPending ? 409 : 400,
+      );
+    }
+    return jsonResponse({ ok: true });
+  }
+
   if (action === "approve_deletion_request") {
     const requestId = typeof body.requestId === "string" ? body.requestId : "";
     if (!requestId) return jsonResponse({ error: "Account deletion request ID is required" }, 400);
