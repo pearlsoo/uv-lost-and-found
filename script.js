@@ -432,7 +432,7 @@ function requestAccountDeletionDetails(email, userId) {
         return Promise.resolve(null);
     }
 
-    const originalMaxLength = input.maxLength;
+    const originalMaxLength = input.getAttribute("maxlength");
     let stage = "reason";
     let reason = "";
     let password = "";
@@ -472,7 +472,8 @@ function requestAccountDeletionDetails(email, userId) {
             field.style.display = "none";
             input.value = "";
             input.style.display = "";
-            input.maxLength = originalMaxLength;
+            if (originalMaxLength === null) input.removeAttribute("maxlength");
+            else input.setAttribute("maxlength", originalMaxLength);
             reasonLabel.style.display = "";
             hideAccountDeletionPasswordField();
             passwordToggle.setAttribute("aria-label", "Show password");
@@ -623,7 +624,7 @@ function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Sub
         ? input.nextElementSibling
         : null;
     const originalType = input.type;
-    const originalMaxLength = input.maxLength;
+    const originalMaxLength = input.getAttribute("maxlength");
     hideAccountDeletionPasswordField();
     const originalToggleHidden = toggle?.hidden ?? false;
     const originalToggleDisplay = toggle?.style.display || "";
@@ -655,7 +656,8 @@ function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Sub
             field.style.display = "none";
             input.value = "";
             input.type = originalType;
-            input.maxLength = originalMaxLength;
+            if (originalMaxLength === null) input.removeAttribute("maxlength");
+            else input.setAttribute("maxlength", originalMaxLength);
             if (toggle) {
                 toggle.hidden = originalToggleHidden;
                 toggle.style.display = originalToggleDisplay;
