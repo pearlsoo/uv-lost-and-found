@@ -2311,6 +2311,54 @@ body {
     border-top: 1px solid #edf1ee;
 }
 
+.report-submit-feedback {
+    margin: 10px 0 0;
+    color: #145d37;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.report-submit-feedback.is-error {
+    color: #b34f4f;
+}
+
+.report-load-warning {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid #e8c89b;
+    border-radius: 8px;
+    background: #fff9ef;
+    color: #744f1b;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.pending-deletion-queue {
+    margin-bottom: 24px;
+}
+
+.pending-deletion-queue h3 {
+    margin: 0 0 12px;
+    color: #173b29;
+    font-size: 15px;
+}
+
+.pending-deletion-request-card {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.pending-deletion-request-card p {
+    margin: 8px 0 0;
+}
+
+.pending-deletion-request-card .admin-actions {
+    margin-top: 0;
+}
+
 /* =========================================================
    ICON BUTTONS & PRIMARY BUTTONS
 ========================================================= */

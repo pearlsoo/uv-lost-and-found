@@ -331,6 +331,21 @@ function showSuccessToast(message) {
     }, 3500);
 }
 
+function setReportFeedback(actionButton, message, isError = false) {
+    const card = actionButton.closest(".item-card");
+    if (!card) return;
+    let feedback = card.querySelector("[data-report-feedback]");
+    if (!feedback) {
+        feedback = document.createElement("p");
+        feedback.className = "report-submit-feedback";
+        feedback.setAttribute("role", "status");
+        feedback.setAttribute("aria-live", "polite");
+        card.append(feedback);
+    }
+    feedback.textContent = message;
+    feedback.classList.toggle("is-error", isError);
+}
+
 function showMessageWithActionLink(message, title, linkLabel, action) {
     showMessage(message, title);
     const link = document.getElementById("loginMessageActionLink");
@@ -1889,10 +1904,19 @@ async function initDashboard() {
 
     document.getElementById("deleteAccountBtn")?.addEventListener("click", async event => {
         const deleteButton = event.currentTarget;
-        const requestDetails = await requestAccountDeletionDetails(
-            state.session.user.email,
-            state.session.user.id
-        );
+        let requestDetails;
+        try {
+            requestDetails = await requestAccountDeletionDetails(
+                state.session.user.email,
+                state.session.user.id
+            );
+        } catch (error) {
+            showMessage(
+                error instanceof Error ? error.message : "Unable to open the account deletion request dialog.",
+                "Deletion request failed"
+            );
+            return;
+        }
         if (!requestDetails) return;
 
         deleteButton.disabled = true;
@@ -2448,16 +2472,23 @@ async function initDashboard() {
             }
         }
         if (action === "report-post") {
-            const reason = await requestTextInput("Report post", "Tell us why you are reporting this post.", "Report reason", "Submit report");
-            if (!reason) return;
             try {
+                const reason = await requestTextInput(
+                    "Report post",
+                    "Tell us why you are reporting this post.",
+                    "Report reason",
+                    "Submit report"
+                );
+                if (!reason) return;
+                setReportFeedback(actionButton, "Submitting report...");
                 const { data: post, error: fetchError } = await supabaseClient.from("lost_found_posts")
                     .select("name,owner_id").eq("id", postId).single();
                 if (fetchError) {
+                    setReportFeedback(actionButton, fetchError.message, true);
                     showMessage(fetchError.message, "Unable to report post");
                     return;
                 }
-                const { data: report, error } = await supabaseClient.from("reports").insert({
+                const { error } = await supabaseClient.from("reports").insert({
                     reporter_id: state.session.user.id,
                     target_type: "POST",
                     post_id: postId,
@@ -2465,15 +2496,22 @@ async function initDashboard() {
                     reported_user_id: post.owner_id,
                     reason: reason.trim(),
                     status: "PENDING"
-                }).select("id").single();
-                if (error || !report) {
-                    showMessage(error?.message || "The report was not saved.", "Unable to report post");
+                });
+                if (error) {
+                    const message = error.message;
+                    setReportFeedback(actionButton, message, true);
+                    showMessage(message, "Unable to report post");
                     return;
                 }
+                setReportFeedback(actionButton, "Report submitted. An administrator will review it.");
                 showSuccessToast("Report submitted. An administrator will review it.");
             } catch (error) {
+                const message = error instanceof Error
+                    ? error.message
+                    : "An unexpected error occurred while submitting your report.";
+                setReportFeedback(actionButton, message, true);
                 showMessage(
-                    error instanceof Error ? error.message : "An unexpected error occurred while submitting your report.",
+                    message,
                     "Unable to report post"
                 );
             }
@@ -2481,16 +2519,23 @@ async function initDashboard() {
         }
         if (action === "report-comment") {
             const commentId = actionButton.closest("[data-comment-id]").dataset.commentId;
-            const reason = await requestTextInput("Report comment", "Tell us why you are reporting this comment or reply.", "Report reason", "Submit report");
-            if (!reason) return;
             try {
+                const reason = await requestTextInput(
+                    "Report comment",
+                    "Tell us why you are reporting this comment or reply.",
+                    "Report reason",
+                    "Submit report"
+                );
+                if (!reason) return;
+                setReportFeedback(actionButton, "Submitting report...");
                 const { data: comment, error: fetchError } = await supabaseClient.from("post_comments")
                     .select("text,author_id,parent_comment_id").eq("id", commentId).single();
                 if (fetchError) {
+                    setReportFeedback(actionButton, fetchError.message, true);
                     showMessage(fetchError.message, "Unable to report comment");
                     return;
                 }
-                const { data: report, error } = await supabaseClient.from("reports").insert({
+                const { error } = await supabaseClient.from("reports").insert({
                     reporter_id: state.session.user.id,
                     target_type: comment.parent_comment_id ? "REPLY" : "COMMENT",
                     post_id: postId,
@@ -2499,15 +2544,22 @@ async function initDashboard() {
                     reported_user_id: comment.author_id,
                     reason: reason.trim(),
                     status: "PENDING"
-                }).select("id").single();
-                if (error || !report) {
-                    showMessage(error?.message || "The report was not saved.", "Unable to report comment");
+                });
+                if (error) {
+                    const message = error.message;
+                    setReportFeedback(actionButton, message, true);
+                    showMessage(message, "Unable to report comment");
                     return;
                 }
+                setReportFeedback(actionButton, "Report submitted. An administrator will review it.");
                 showSuccessToast("Report submitted. An administrator will review it.");
             } catch (error) {
+                const message = error instanceof Error
+                    ? error.message
+                    : "An unexpected error occurred while submitting your report.";
+                setReportFeedback(actionButton, message, true);
                 showMessage(
-                    error instanceof Error ? error.message : "An unexpected error occurred while submitting your report.",
+                    message,
                     "Unable to report comment"
                 );
             }
@@ -2703,24 +2755,52 @@ async function initAdmin() {
         const container = document.getElementById("adminAccountsContainer");
         deletionRequestsById = new Map();
         deletionRequestsByUser = new Map();
-        const { data: profiles, error } = await supabaseClient
-            .from("profiles")
-            .select("*");
-        if (error) {
-            container.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
-            return;
-        }
-        const { data: deletionRequests, error: deletionRequestsError } = await supabaseClient
-            .from("account_deletion_requests")
-            .select("id,user_id,reason,requested_at")
-            .eq("status", "PENDING");
+        const [profileResult, deletionRequestResult] = await Promise.all([
+            supabaseClient.from("profiles").select("*"),
+            supabaseClient.from("account_deletion_requests")
+                .select("id,user_id,reason,requested_at")
+                .eq("status", "PENDING")
+        ]);
+        const profiles = profileResult.data || [];
+        const deletionRequests = deletionRequestResult.data || [];
+        const profileLoadError = profileResult.error;
+        const deletionRequestsError = deletionRequestResult.error;
         if (deletionRequestsError) {
             container.innerHTML = `<p>${escapeHtml(deletionRequestsError.message)}</p>`;
             return;
         }
         deletionRequestsById = new Map((deletionRequests || []).map(request => [request.id, request]));
         deletionRequestsByUser = new Map((deletionRequests || []).map(request => [request.user_id, request]));
-        const visibleProfiles = (profiles || []).filter(profile => !profile.deleted_at);
+        const profilesById = new Map(profiles.map(profile => [profile.id, profile]));
+        const pendingDeletionQueue = `
+          <section class="pending-deletion-queue" aria-labelledby="pendingDeletionQueueTitle">
+            <h3 id="pendingDeletionQueueTitle">Pending Account Deletion Requests (${deletionRequests.length})</h3>
+            ${deletionRequests.length ? deletionRequests.map(request => {
+                const profile = profilesById.get(request.user_id);
+                const accountName = profile?.full_name || profile?.username || request.user_id;
+                const accountUsername = profile?.username || request.user_id;
+                return `<article class="pending-deletion-request-card item-card"
+                    data-user-id="${escapeHtml(request.user_id)}"
+                    data-username="${escapeHtml(accountUsername)}"
+                    data-deletion-request-id="${escapeHtml(request.id)}">
+                    <div>
+                      <strong>${escapeHtml(accountName)}</strong>
+                      <span> · ${escapeHtml(accountUsername)}</span>
+                      <p><strong>Reason:</strong> ${escapeHtml(request.reason)}</p>
+                      <p><strong>Requested:</strong> ${escapeHtml(new Date(request.requested_at).toLocaleString())}</p>
+                      ${profileLoadError ? `<p class="report-load-warning">${escapeHtml(profileLoadError.message)}</p>` : ""}
+                    </div>
+                    <div class="admin-actions">
+                      <button type="button" class="review-deletion-request-button" data-admin-action="review-deletion-request">Review Request</button>
+                      <button type="button" class="deny-deletion-request-button" data-admin-action="deny-deletion-request">Deny Request</button>
+                      <button type="button" class="delete-button" data-admin-action="approve-deletion-request">Approve &amp; Delete</button>
+                    </div>
+                </article>`;
+            }).join("") : `<div class="no-items"><p>No pending account deletion requests.</p></div>`}
+          </section>`;
+        const visibleProfiles = profiles.filter(profile =>
+            !profile.deleted_at || deletionRequestsByUser.has(profile.id)
+        );
         const sortedProfiles = visibleProfiles.slice().sort((a, b) => {
             const aRequestedDeletion = deletionRequestsByUser.has(a.id);
             const bRequestedDeletion = deletionRequestsByUser.has(b.id);
@@ -2739,7 +2819,9 @@ async function initAdmin() {
                 .some(value => String(value || "").toLowerCase().includes(normalizedSearch))
             );
         });
-        container.innerHTML = `
+        container.innerHTML = `${pendingDeletionQueue}${profileLoadError
+          ? `<p class="report-load-warning" role="status">Unable to load account profiles: ${escapeHtml(profileLoadError.message)}</p>`
+          : ""}
           <div class="reported-search-controls" style="margin-bottom:16px">
             <div class="search-box reported-search-box">
               <span class="search-icon" aria-hidden="true">
@@ -2797,10 +2879,7 @@ async function initAdmin() {
                 <div class="admin-actions">
                   <button class="primary-button" data-admin-action="reset-password">Reset Password</button>
                   ${isCurrentAdmin ? "" : hasDeletionRequest
-                    ? `${deleteButton}
-                       <button class="review-deletion-request-button" data-admin-action="review-deletion-request">Review Deletion Request</button>
-                       <button class="deny-deletion-request-button" data-admin-action="deny-deletion-request">Deny Request</button>
-                       `
+                    ? `<span class="profile-disclaimer">Review this request in the pending deletion requests section above.</span>`
                     : deleteButton}
                 </div>
             </article>`;
@@ -2928,7 +3007,7 @@ async function initAdmin() {
         const container = document.getElementById("reportsContainer");
         const { data, error } = await supabaseClient
             .from("reports")
-            .select("*, reporter:profiles!reports_reporter_id_fkey(full_name,username)")
+            .select("*")
             .eq("status", "PENDING")
             .order("created_at");
         if (error) {
@@ -2938,6 +3017,7 @@ async function initAdmin() {
         const pendingReports = data || [];
         const postIds = [...new Set(pendingReports.map(report => report.post_id).filter(Boolean))];
         const commentIds = [...new Set(pendingReports.map(report => report.comment_id).filter(Boolean))];
+        const reporterIds = [...new Set(pendingReports.map(report => report.reporter_id).filter(Boolean))];
         const postRequest = postIds.length
             ? supabaseClient.from("lost_found_posts")
                 .select("id,name,post_type,location,event_date,description,status,created_at,owner:profiles!lost_found_posts_owner_id_fkey(full_name,username,avatar_path,deleted_at),photos:post_photos(storage_path,sort_order)")
@@ -2948,14 +3028,23 @@ async function initAdmin() {
                 .select("id,post_id,parent_comment_id,text,created_at,author:profiles!post_comments_author_id_fkey(full_name,username,avatar_path,deleted_at)")
                 .in("id", commentIds)
             : Promise.resolve({ data: [], error: null });
-        const [postResult, commentResult] = await Promise.all([postRequest, commentRequest]);
-        if (postResult.error || commentResult.error) {
-            const loadError = postResult.error || commentResult.error;
-            container.innerHTML = `<p>${escapeHtml(loadError.message)}</p>`;
-            return;
-        }
+        const reporterRequest = reporterIds.length
+            ? supabaseClient.from("profiles").select("id,full_name,username").in("id", reporterIds)
+            : Promise.resolve({ data: [], error: null });
+        const [postResult, commentResult, reporterResult] = await Promise.all([
+            postRequest,
+            commentRequest,
+            reporterRequest
+        ]);
         reportedPostsById = new Map((postResult.data || []).map(post => [post.id, post]));
         reportedCommentsById = new Map((commentResult.data || []).map(comment => [comment.id, comment]));
+        const reportersById = new Map((reporterResult.data || []).map(reporter => [reporter.id, reporter]));
+        pendingReports.forEach(report => {
+            report.reporter = reportersById.get(report.reporter_id) || null;
+        });
+        const enrichmentErrors = [postResult.error, commentResult.error, reporterResult.error]
+            .filter(Boolean)
+            .map(loadError => loadError.message);
 
         const groupedReports = new Map();
         pendingReports.forEach(report => {
@@ -3013,7 +3102,9 @@ async function initAdmin() {
         });
 
         loadedReportGroups = new Map(groups.map(group => [group.key, group]));
-        container.innerHTML = groups.length ? groups.map(group => {
+        container.innerHTML = `${enrichmentErrors.length
+            ? `<p class="report-load-warning" role="status">Some reporter or content details could not be loaded: ${escapeHtml(enrichmentErrors.join("; "))}. Pending reports are still listed below.</p>`
+            : ""}${groups.length ? groups.map(group => {
             const report = group.reports[0];
             const post = reportedPostsById.get(group.postId);
             const comment = reportedCommentsById.get(group.targetId);
@@ -3078,7 +3169,7 @@ async function initAdmin() {
             </article>`;
         }).join("") : `<div class="no-items"><p>${search
             ? `No ${reportFilter === "ALL" ? "pending reports" : reportFilter === "POST" ? "reported posts" : "reported comments"} match your search.`
-            : `No ${reportFilter === "ALL" ? "pending reports" : reportFilter === "POST" ? "reported posts" : "reported comments"} at the moment.`}</p></div>`;
+            : `No ${reportFilter === "ALL" ? "pending reports" : reportFilter === "POST" ? "reported posts" : "reported comments"} at the moment.`}</p></div>`}`;
     }
 
     async function showReportPreview(group) {
