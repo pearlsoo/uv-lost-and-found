@@ -117,10 +117,15 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "You already have a pending account deletion request" }, 409);
     }
 
-    const { error: requestError } = await admin.from("account_deletion_requests").insert({
-      user_id: callerData.user.id,
-      reason,
-    });
+    const { data: deletionRequest, error: requestError } = await admin
+      .from("account_deletion_requests")
+      .insert({
+        user_id: callerData.user.id,
+        reason,
+        status: "PENDING",
+      })
+      .select("id")
+      .single();
     if (requestError) {
       return jsonResponse(
         { error: requestError.code === "23505" ? "You already have a pending account deletion request" : requestError.message },
@@ -129,6 +134,7 @@ Deno.serve(async (req) => {
     }
     return jsonResponse({
       ok: true,
+      requestId: deletionRequest.id,
       message: "Your account deletion request was submitted for admin review.",
     });
   }

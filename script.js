@@ -1872,40 +1872,48 @@ async function initDashboard() {
         if (!requestDetails) return;
 
         deleteButton.disabled = true;
-        const { data, error } = await supabaseClient.functions.invoke("admin-users", {
-            body: {
-                action: "request_account_deletion",
-                reason: requestDetails.reason,
-                password: requestDetails.password
+        try {
+            const { data, error } = await supabaseClient.functions.invoke("admin-users", {
+                body: {
+                    action: "request_account_deletion",
+                    reason: requestDetails.reason,
+                    password: requestDetails.password
+                }
+            });
+            if (error || data?.ok !== true) {
+                deleteButton.disabled = false;
+                showMessage(
+                    error?.message || data?.error || "The server did not confirm that your request was saved.",
+                    "Deletion request failed"
+                );
+                return;
             }
-        });
-        if (error || data?.ok !== true) {
+            const { data: pendingRequest, error: pendingRequestError } = await supabaseClient
+                .from("account_deletion_requests")
+                .select("id")
+                .eq("user_id", state.profile.id)
+                .eq("status", "PENDING")
+                .maybeSingle();
+            if (pendingRequestError || !pendingRequest) {
+                deleteButton.disabled = false;
+                showMessage(
+                    pendingRequestError?.message || "The request was accepted, but its pending status could not be verified. Please contact an administrator before submitting again.",
+                    "Unable to verify deletion request"
+                );
+                return;
+            }
+            document.getElementById("accountDeletionRequestStatus").textContent =
+                "Your request is pending admin approval. Your account remains active until it is approved.";
+            deleteButton.textContent = "Request Pending";
+            deleteButton.disabled = true;
+            showMessage(data.message || "Your account deletion request was submitted for admin review.", "Request submitted");
+        } catch (error) {
             deleteButton.disabled = false;
             showMessage(
-                error?.message || data?.error || "The server did not confirm that your request was saved.",
+                error instanceof Error ? error.message : "An unexpected error occurred while submitting your request.",
                 "Deletion request failed"
             );
-            return;
         }
-        const { data: pendingRequest, error: pendingRequestError } = await supabaseClient
-            .from("account_deletion_requests")
-            .select("id")
-            .eq("user_id", state.profile.id)
-            .eq("status", "PENDING")
-            .maybeSingle();
-        if (pendingRequestError || !pendingRequest) {
-            deleteButton.disabled = false;
-            showMessage(
-                pendingRequestError?.message || "The request was accepted, but its pending status could not be verified. Please contact an administrator before submitting again.",
-                "Unable to verify deletion request"
-            );
-            return;
-        }
-        document.getElementById("accountDeletionRequestStatus").textContent =
-            "Your request is pending admin approval. Your account remains active until it is approved.";
-        deleteButton.textContent = "Request Pending";
-        deleteButton.disabled = true;
-        showMessage(data?.message || "Your account deletion request was submitted for admin review.", "Request submitted");
     });
 
     const profileUsernameInput = document.getElementById("profileUsername");
@@ -2411,50 +2419,67 @@ async function initDashboard() {
         if (action === "report-post") {
             const reason = await requestTextInput("Report post", "Tell us why you are reporting this post.", "Report reason", "Submit report");
             if (!reason) return;
-            const { data: post, error: fetchError } = await supabaseClient.from("lost_found_posts").select("name,owner_id").eq("id", postId).single();
-            if (fetchError) {
-                showMessage(fetchError.message, "Unable to report post");
-                return;
+            try {
+                const { data: post, error: fetchError } = await supabaseClient.from("lost_found_posts")
+                    .select("name,owner_id").eq("id", postId).single();
+                if (fetchError) {
+                    showMessage(fetchError.message, "Unable to report post");
+                    return;
+                }
+                const { data: report, error } = await supabaseClient.from("reports").insert({
+                    reporter_id: state.session.user.id,
+                    target_type: "POST",
+                    post_id: postId,
+                    post_name_snapshot: post.name,
+                    reported_user_id: post.owner_id,
+                    reason: reason.trim(),
+                    status: "PENDING"
+                }).select("id").single();
+                if (error || !report) {
+                    showMessage(error?.message || "The report was not saved.", "Unable to report post");
+                    return;
+                }
+                showSuccessToast("Report submitted. An administrator will review it.");
+            } catch (error) {
+                showMessage(
+                    error instanceof Error ? error.message : "An unexpected error occurred while submitting your report.",
+                    "Unable to report post"
+                );
             }
-            const { error } = await supabaseClient.from("reports").insert({
-                reporter_id: state.session.user.id,
-                target_type: "POST",
-                post_id: postId,
-                post_name_snapshot: post.name,
-                reported_user_id: post.owner_id,
-                reason: reason.trim()
-            }).select("id").single();
-            if (error) {
-                showMessage(error.message, "Unable to report post");
-                return;
-            }
-            showSuccessToast("Report submitted. An administrator will review it.");
             return;
         }
         if (action === "report-comment") {
             const commentId = actionButton.closest("[data-comment-id]").dataset.commentId;
             const reason = await requestTextInput("Report comment", "Tell us why you are reporting this comment or reply.", "Report reason", "Submit report");
             if (!reason) return;
-            const { data: comment, error: fetchError } = await supabaseClient.from("post_comments")
-                .select("text,author_id,parent_comment_id").eq("id", commentId).single();
-            if (fetchError) {
-                showMessage(fetchError.message, "Unable to report comment");
-                return;
+            try {
+                const { data: comment, error: fetchError } = await supabaseClient.from("post_comments")
+                    .select("text,author_id,parent_comment_id").eq("id", commentId).single();
+                if (fetchError) {
+                    showMessage(fetchError.message, "Unable to report comment");
+                    return;
+                }
+                const { data: report, error } = await supabaseClient.from("reports").insert({
+                    reporter_id: state.session.user.id,
+                    target_type: comment.parent_comment_id ? "REPLY" : "COMMENT",
+                    post_id: postId,
+                    comment_id: commentId,
+                    reported_content_snapshot: comment.text,
+                    reported_user_id: comment.author_id,
+                    reason: reason.trim(),
+                    status: "PENDING"
+                }).select("id").single();
+                if (error || !report) {
+                    showMessage(error?.message || "The report was not saved.", "Unable to report comment");
+                    return;
+                }
+                showSuccessToast("Report submitted. An administrator will review it.");
+            } catch (error) {
+                showMessage(
+                    error instanceof Error ? error.message : "An unexpected error occurred while submitting your report.",
+                    "Unable to report comment"
+                );
             }
-            const { error } = await supabaseClient.from("reports").insert({
-                reporter_id: state.session.user.id,
-                target_type: comment.parent_comment_id ? "REPLY" : "COMMENT",
-                post_id: postId,
-                comment_id: commentId,
-                reported_content_snapshot: comment.text,
-                reported_user_id: comment.author_id,
-                reason: reason.trim()
-            }).select("id").single();
-            if (error) {
-                showMessage(error.message, "Unable to report comment");
-                return;
-            }
-            showSuccessToast("Report submitted. An administrator will review it.");
             return;
         }
         if (action === "delete-comment") {
@@ -2668,7 +2693,7 @@ async function initAdmin() {
         const sortedProfiles = visibleProfiles.slice().sort((a, b) => {
             const aRequestedDeletion = deletionRequestsByUser.has(a.id);
             const bRequestedDeletion = deletionRequestsByUser.has(b.id);
-            if (aRequestedDeletion !== bRequestedDeletion) return aRequestedDeletion ? 1 : -1;
+            if (aRequestedDeletion !== bRequestedDeletion) return aRequestedDeletion ? -1 : 1;
             const createdDifference = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
             return accountSort === "oldest" ? createdDifference : -createdDifference;
         });
@@ -2920,7 +2945,7 @@ async function initAdmin() {
         const postGroups = allGroups.filter(group => group.targetType === "POST");
         const commentGroups = allGroups.filter(group => group.targetType !== "POST");
         document.getElementById("reportedPostsTab").textContent = `Reported Posts (${postGroups.length})`;
-        document.getElementById("reportedCommentsTab").textContent = `All Comments (${commentGroups.length})`;
+        document.getElementById("reportedCommentsTab").textContent = `Comments & Replies (${commentGroups.length})`;
 
         const search = document.getElementById("adminSearchInput").value.toLowerCase().trim();
         const groups = allGroups.filter(group => reportFilter === "POST"
