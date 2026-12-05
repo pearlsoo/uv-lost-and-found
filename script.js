@@ -3152,6 +3152,16 @@ async function initAdmin() {
         reportSortButton.setAttribute("aria-expanded", "false");
         loadReports();
     }));
+    let reportRefreshTimer;
+    const refreshReportsWhenVisible = () => {
+        if (document.visibilityState !== "visible") return;
+        clearTimeout(reportRefreshTimer);
+        reportRefreshTimer = setTimeout(() => {
+            void loadReports();
+        }, 100);
+    };
+    window.addEventListener("focus", refreshReportsWhenVisible);
+    document.addEventListener("visibilitychange", refreshReportsWhenVisible);
     document.getElementById("closeReportedPostPreview")?.addEventListener("click", () => {
         document.getElementById("reportedPostPreviewModal").style.display = "none";
     });
