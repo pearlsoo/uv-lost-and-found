@@ -8,9 +8,11 @@ const initialSignupConfirmationDetected =
     initialAuthHashParams.get("type") === "signup" ||
     initialAuthQueryParams.get("type") === "signup";
 let currentFeedSort = "newest";
+let successToastTimer = 0;
 let postPhotoUrls = new Map();
 const expandedPostComments = new Set();
 const expandedCommentReplies = new Set();
+const openPostComments = new Set();
 
 const supabaseClient = window.supabase.createClient(
     window.SUPABASE_URL,
@@ -287,6 +289,25 @@ function showMessage(message, title = "Notice") {
     showActionConfirmationMessage(message, title);
 }
 
+function showSuccessToast(message) {
+    let toast = document.getElementById("successToast");
+    if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "successToast";
+        toast.className = "success-toast";
+        toast.setAttribute("role", "status");
+        toast.setAttribute("aria-live", "polite");
+        document.body.append(toast);
+    }
+
+    window.clearTimeout(successToastTimer);
+    toast.textContent = message;
+    toast.classList.add("is-visible");
+    successToastTimer = window.setTimeout(() => {
+        toast.classList.remove("is-visible");
+    }, 3500);
+}
+
 function showMessageWithActionLink(message, title, linkLabel, action) {
     showMessage(message, title);
     const link = document.getElementById("loginMessageActionLink");
@@ -347,6 +368,38 @@ function requestActionConfirmation(titleText, messageText, actionLabel = "Confir
         modal.addEventListener("click", onBackdrop);
         document.addEventListener("keydown", onKeyDown);
         confirmButton.focus();
+    });
+}
+
+function requestAccountDeletionConsequences() {
+    const modal = document.getElementById("accountDeletionConsequencesModal");
+    const cancel = document.getElementById("accountDeletionConsequencesCancel");
+    const proceed = document.getElementById("accountDeletionConsequencesProceed");
+    if (!modal || !cancel || !proceed) throw new Error("The account deletion consequences dialog is unavailable.");
+
+    modal.style.display = "flex";
+    return new Promise(resolve => {
+        const finish = confirmed => {
+            cancel.removeEventListener("click", onCancel);
+            proceed.removeEventListener("click", onProceed);
+            modal.removeEventListener("click", onBackdrop);
+            document.removeEventListener("keydown", onKeyDown);
+            modal.style.display = "none";
+            resolve(confirmed);
+        };
+        const onCancel = () => finish(false);
+        const onProceed = () => finish(true);
+        const onBackdrop = event => {
+            if (event.target === modal) finish(false);
+        };
+        const onKeyDown = event => {
+            if (event.key === "Escape") finish(false);
+        };
+        cancel.addEventListener("click", onCancel);
+        proceed.addEventListener("click", onProceed);
+        modal.addEventListener("click", onBackdrop);
+        document.addEventListener("keydown", onKeyDown);
+        proceed.focus();
     });
 }
 
@@ -1190,6 +1243,11 @@ function renderPostComment(comment, comments, currentUserId, postDeleted = false
     const replies = comments.filter(reply => reply.parent_comment_id === comment.id);
     const showAllReplies = expandedCommentReplies.has(comment.id);
     const visibleReplies = showAllReplies ? replies : replies.slice(0, 3);
+    const repliesToggle = replies.length > 3
+        ? `<button type="button" class="comment-replies-toggle" data-action="toggle-replies" aria-expanded="${showAllReplies}">${showAllReplies
+            ? "See less"
+            : `View ${replies.length - 3} more ${replies.length - 3 === 1 ? "reply" : "replies"}`}</button>`
+        : "";
     const deletedText = comment.parent_comment_id
         ? "This reply was deleted because the account no longer exists."
         : "This comment was deleted because the account no longer exists.";
@@ -1221,7 +1279,7 @@ function renderPostComment(comment, comments, currentUserId, postDeleted = false
               <small class="comment-post-status" data-post-status role="status" aria-live="polite" hidden></small>
             </div>`}
             ${replies.length ? `<div class="comment-replies">${visibleReplies.map(reply => renderPostComment(reply, comments, currentUserId, postDeleted)).join("")}
-              ${replies.length > 3 && !showAllReplies ? `<button type="button" class="comment-replies-toggle" data-action="show-more-replies">View ${replies.length - 3} more replies</button>` : ""}</div>` : ""}
+              ${repliesToggle}</div>` : ""}
           </div>
         </div>
       </article>`;
@@ -1279,7 +1337,11 @@ async function loadPosts(state) {
         const comments = post.comments || [];
         const topLevelComments = comments.filter(comment => !comment.parent_comment_id);
         const showAllComments = expandedPostComments.has(post.id);
+        const showComments = openPostComments.has(post.id);
         const visibleComments = showAllComments ? topLevelComments : topLevelComments.slice(0, 5);
+        const commentsToggle = topLevelComments.length > 5
+            ? `<button type="button" class="comments-more-toggle" data-action="toggle-post-comments" aria-expanded="${showAllComments}">${showAllComments ? "See less" : "See more"}</button>`
+            : "";
         return `
         <article class="item-card" data-post-id="${post.id}">
           <div class="item-card-top-header">
@@ -1308,16 +1370,22 @@ async function loadPosts(state) {
             <button type="button" class="post-photo-preview" data-action="view-photo" data-photo-index="${index}" aria-label="View photo ${index + 1} of ${photos.length}">
               <img src="${escapeHtml(url)}" alt="Photo ${index + 1} for ${escapeHtml(post.name)}">
             </button>`).join("")}</div>` : ""}
-          ${ownerDeleted ? "" : `<div class="item-card-actions">
-            ${ownerId === state.session.user.id ? `
+          <div class="item-card-actions">
+            ${ownerDeleted ? "" : ownerId === state.session.user.id ? `
               ${post.edit_count < 1 ? `<button type="button" class="icon-action-btn edit-icon-btn" data-action="edit-post" aria-label="Edit post" title="Edit post">${renderActionIcon("edit")}</button>` : ""}
               <button type="button" class="icon-action-btn delete-icon-btn" data-action="delete-post" aria-label="Delete post" title="Delete post">${renderActionIcon("delete")}</button>` :
               `<button type="button" class="icon-action-btn report-icon-btn" data-action="report-post" aria-label="Report post" title="Report post">${renderActionIcon("report")}</button>`}
-          </div>`}
-          <div class="comments-section-container">
-            <p class="comment-count">${renderActionIcon("comment")}<span>${comments.length} ${comments.length === 1 ? "comment" : "comments"}</span></p>
+            <button type="button" class="icon-action-btn comment-toggle-btn" data-action="toggle-comments"
+              aria-expanded="${showComments}" aria-controls="post-comments-${escapeHtml(post.id)}"
+              aria-label="${showComments ? "Hide" : "Show"} comments (${comments.length})"
+              title="${showComments ? "Hide" : "Show"} comments">
+              ${renderActionIcon("comment")}<span>${comments.length}</span>
+            </button>
+          </div>
+          <div id="post-comments-${escapeHtml(post.id)}" class="comments-section-container"${showComments ? "" : " hidden"}>
+            <p class="comment-section-heading">Comments</p>
             ${visibleComments.map(comment => renderPostComment(comment, comments, state.session.user.id, ownerDeleted)).join("")}
-            ${topLevelComments.length > 5 && !showAllComments ? `<button type="button" class="comments-more-toggle" data-action="show-more-comments">View ${topLevelComments.length - 5} more comments</button>` : ""}
+            ${commentsToggle}
             ${ownerDeleted ? "" : `<div class="comment-input-box">
               <input type="text" data-comment-input maxlength="5000" placeholder="Write a comment..." class="profile-input-field">
               <button type="button" class="primary-button comment-send-button" data-action="add-comment" aria-label="Send comment" title="Send comment">${renderActionIcon("send")}</button>
@@ -1340,6 +1408,8 @@ function updateNotificationBadge(notifications) {
             ? `Notifications, ${unreadCount} unread`
             : "Notifications"
     );
+    const markAllReadButton = document.getElementById("markAllNotificationsReadButton");
+    if (markAllReadButton) markAllReadButton.hidden = unreadCount === 0;
 }
 
 async function loadNotifications(state) {
@@ -1380,7 +1450,7 @@ function renderNotificationEntries(notifications) {
         ? `<div class="notification-unread-divider">Unread</div>${unreadNotifications.map(renderNotification).join("")}`
         : ""}
        ${readNotifications.length
-        ? `${unreadNotifications.length ? `<div class="notification-unread-divider">Read</div>` : ""}${readNotifications.map(renderNotification).join("")}`
+        ? `<div class="notification-unread-divider">Read</div>${readNotifications.map(renderNotification).join("")}`
         : ""}`;
 }
 
@@ -1632,11 +1702,7 @@ async function initDashboard() {
         );
         if (!reason) return;
 
-        const consequencesConfirmed = await requestActionConfirmation(
-            "Before you submit",
-            "If an admin approves your request:\n1. You will no longer be able to sign in or restore this account.\n2. Your posts, comments, and replies will remain in their original places, but their text and photos will be removed and replaced with a gray notice.\n3. Pending requests and claims will be canceled, and uploaded files will be removed.\n4. Only the admin can review your reason.\n\nYour account remains active while the request is pending.",
-            "Proceed"
-        );
+        const consequencesConfirmed = await requestAccountDeletionConsequences();
         if (!consequencesConfirmed) return;
 
         const password = await requestTextInput(
@@ -2077,13 +2143,22 @@ async function initDashboard() {
             if (!form.hidden) form.querySelector("[data-reply-input]").focus();
             return;
         }
-        if (action === "show-more-comments") {
-            expandedPostComments.add(postId);
+        if (action === "toggle-post-comments") {
+            if (expandedPostComments.has(postId)) expandedPostComments.delete(postId);
+            else expandedPostComments.add(postId);
             await loadPosts(state);
             return;
         }
-        if (action === "show-more-replies") {
-            expandedCommentReplies.add(actionButton.closest(".comment-item-card").dataset.commentId);
+        if (action === "toggle-comments") {
+            if (openPostComments.has(postId)) openPostComments.delete(postId);
+            else openPostComments.add(postId);
+            await loadPosts(state);
+            return;
+        }
+        if (action === "toggle-replies") {
+            const commentId = actionButton.closest(".comment-item-card").dataset.commentId;
+            if (expandedCommentReplies.has(commentId)) expandedCommentReplies.delete(commentId);
+            else expandedCommentReplies.add(commentId);
             await loadPosts(state);
             return;
         }
@@ -2183,7 +2258,7 @@ async function initDashboard() {
                 showMessage(error.message, "Unable to report post");
                 return;
             }
-            showMessage("Your report has been submitted. An administrator will review it.", "Report submitted");
+            showSuccessToast("Report submitted. An administrator will review it.");
             return;
         }
         if (action === "report-comment") {
@@ -2209,7 +2284,7 @@ async function initDashboard() {
                 showMessage(error.message, "Unable to report comment");
                 return;
             }
-            showMessage("Your report has been submitted. An administrator will review it.", "Report submitted");
+            showSuccessToast("Report submitted. An administrator will review it.");
             return;
         }
         if (action === "delete-comment") {
@@ -2261,6 +2336,40 @@ async function initDashboard() {
         modal.style.display = "flex";
     });
     const notificationsList = document.getElementById("notificationsList");
+    const markAllReadButton = document.getElementById("markAllNotificationsReadButton");
+    markAllReadButton?.addEventListener("click", async () => {
+        if (markAllReadButton.disabled) return;
+        if (!await requestActionConfirmation(
+            "Mark all notifications as read?",
+            "Mark all unread notifications as read? They will move to the Read section.",
+            "Mark all as read"
+        )) return;
+
+        markAllReadButton.disabled = true;
+        const { error } = await supabaseClient.from("notifications")
+            .update({ read_at: new Date().toISOString() })
+            .eq("recipient_id", state.session.user.id)
+            .is("read_at", null);
+        if (error) {
+            markAllReadButton.disabled = false;
+            showMessage(error.message, "Unable to mark notifications as read");
+            return;
+        }
+
+        updateNotificationBadge([]);
+        markAllReadButton.disabled = false;
+        const { data, error: refreshError } = await supabaseClient.from("notifications")
+            .select("*")
+            .eq("recipient_id", state.session.user.id)
+            .order("created_at", { ascending: false });
+        if (refreshError) {
+            notificationsList.innerHTML = `<p class="notifications-empty">Notifications were marked as read, but the list could not be refreshed. Close and reopen notifications.</p>`;
+            showMessage(refreshError.message, "Unable to refresh notifications");
+            return;
+        }
+        notificationsList.innerHTML = renderNotificationEntries(data || []);
+        updateNotificationBadge(data || []);
+    });
     notificationsList?.addEventListener("click", async event => {
         const entry = event.target.closest("[data-notification-id]");
         if (!entry) return;
@@ -2297,6 +2406,7 @@ async function initDashboard() {
         const feedSearch = document.getElementById("searchInput");
         if (feedSearch) feedSearch.value = "";
         if (commentId) {
+            openPostComments.add(postId);
             expandedPostComments.add(postId);
             let currentCommentId = commentId;
             for (let depth = 0; currentCommentId && depth < 30; depth++) {
@@ -2709,11 +2819,11 @@ async function initAdmin() {
                 : "";
             const postDetails = isPost
                 ? post
-                    ? `${post.post_type ? `<p><strong>Type:</strong> ${escapeHtml(post.post_type)}</p>` : ""}
+                    ? `<p class="reported-post-caption">${escapeHtml(postName)}</p>
+                       ${post.post_type ? `<p><strong>Type:</strong> ${escapeHtml(post.post_type)}</p>` : ""}
                        ${post.location ? `<p><strong>Location:</strong> ${escapeHtml(post.location)}</p>` : ""}
                        ${post.event_date ? `<p><strong>Date lost/found:</strong> ${escapeHtml(post.event_date)}</p>` : ""}
                        ${post.description ? `<p><strong>Description:</strong> ${escapeHtml(post.description)}</p>` : ""}
-                       <p class="reported-post-owner"><strong>Posted by:</strong> ${renderReportOwnerAvatar(post.owner, postAuthor)}<span>${escapeHtml(postAuthor)}</span></p>
                        ${postPhotos ? `<div class="post-photo-gallery">${postPhotos}</div>` : ""}`
                     : `<p class="reported-content-unavailable">This post is no longer available.</p>`
                 : `<div class="reported-comment-quote">
@@ -2733,7 +2843,7 @@ async function initAdmin() {
                     data-report-group="${escapeHtml(group.key)}" data-post-id="${escapeHtml(group.postId || "")}"
                     data-comment-id="${escapeHtml(isPost ? "" : group.targetId)}">
                 <span class="item-type">Reported ${itemLabel} · ${group.reports.length}</span>
-                ${isPost ? `<h3>${escapeHtml(postName)}</h3>` : ""}
+                ${isPost ? `<div class="reported-post-heading">${renderReportOwnerAvatar(post?.owner, postAuthor)}<h3>${escapeHtml(postAuthor)}</h3></div>` : ""}
                 ${postDetails}
                 <div class="reported-reasons">${reportDetails}${reasonsToggle}</div>
                 ${reportActions}
@@ -3206,6 +3316,17 @@ async function initAdmin() {
         }
         const reportIds = group.reports.map(report => report.id);
         if (button.dataset.reportAction === "dismiss") {
+            const itemLabel = group.targetType === "POST"
+                ? "post"
+                : group.targetType === "REPLY" ? "reply" : "comment";
+            const reportCount = reportIds.length;
+            const reportLabel = reportCount === 1 ? "report" : "reports";
+            if (!await requestActionConfirmation(
+                "Confirm report dismissal",
+                `Dismiss ${reportCount} pending ${reportLabel} about this ${itemLabel}? The ${itemLabel} will remain and will not be deleted.`,
+                "Dismiss"
+            )) return;
+
             const { error } = await supabaseClient.from("reports").update({
                 status: "DISMISSED",
                 reviewed_at: new Date().toISOString(),

@@ -42,12 +42,13 @@
                 <button type="button" class="icon-action-btn delete-icon-btn" aria-label="Delete post" title="Delete post">
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="m19 6-1 14H6L5 6"></path><path d="M10 11v5M14 11v5"></path></svg>
                 </button>
-            </div>
-            <section class="comments-section-container">
-                <p class="comment-count">
+                <button type="button" class="icon-action-btn comment-toggle-btn" aria-expanded="false" aria-label="Show comments (1)" title="Show comments">
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"></path></svg>
-                    <span>1 comment</span>
-                </p>
+                    <span>1</span>
+                </button>
+            </div>
+            <section class="comments-section-container" hidden>
+                <p class="comment-section-heading">Comments</p>
                 <article class="comment-item-card">
                     <div class="comment-thread-item">
                         <div class="comment-author-avatar preview-avatar">PJ</div>
@@ -119,12 +120,12 @@
                 </div>
                 <article class="item-card admin-report-card admin-report-post">
                     <span class="item-type">Reported Post · 3</span>
-                    <h3>Black Wallet</h3>
+                    <div class="reported-post-heading"><span class="reported-owner-avatar" aria-hidden="true">C</span><h3>Christian Yu</h3></div>
+                    <p class="reported-post-caption">Black Wallet</p>
                     <p><strong>Type:</strong> Found</p>
                     <p><strong>Location:</strong> Room 307-T</p>
                     <p><strong>Date lost/found:</strong> Dec 4, 2026</p>
                     <p><strong>Description:</strong> Found this item near the classroom.</p>
-                    <p class="reported-post-owner"><strong>Posted by:</strong><span class="reported-owner-avatar" aria-hidden="true">C</span><span>Christian Yu</span></p>
                     <div class="reported-reasons">
                         <div class="reported-reason-row"><span class="reported-reason-text"><strong>Reason:</strong> This post includes inaccurate details.</span><span class="reported-reporter-meta">Pearl Joy Letigio · Dec 5, 2026, 2:15 AM</span></div>
                         <div class="reported-reason-row"><span class="reported-reason-text"><strong>Reason:</strong> The location does not match the item.</span><span class="reported-reporter-meta">Teacher Joy · Dec 5, 2026, 2:17 AM</span></div>
@@ -156,6 +157,9 @@
                 <header class="notifications-header">
                     <div><span class="small-label">UPDATES</span><h2>Notifications</h2></div>
                 </header>
+                <div class="notifications-list-toolbar">
+                    <button type="button" class="notifications-mark-read-button">Mark all as read</button>
+                </div>
                 <div class="notifications-list">
                     <div class="notification-unread-divider">Unread</div>
                     <article class="notification-entry notification-entry-unread" role="button" tabindex="0">
