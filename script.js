@@ -1879,9 +1879,26 @@ async function initDashboard() {
                 password: requestDetails.password
             }
         });
-        if (error) {
+        if (error || data?.ok !== true) {
             deleteButton.disabled = false;
-            showMessage(error.message, "Deletion request failed");
+            showMessage(
+                error?.message || data?.error || "The server did not confirm that your request was saved.",
+                "Deletion request failed"
+            );
+            return;
+        }
+        const { data: pendingRequest, error: pendingRequestError } = await supabaseClient
+            .from("account_deletion_requests")
+            .select("id")
+            .eq("user_id", state.profile.id)
+            .eq("status", "PENDING")
+            .maybeSingle();
+        if (pendingRequestError || !pendingRequest) {
+            deleteButton.disabled = false;
+            showMessage(
+                pendingRequestError?.message || "The request was accepted, but its pending status could not be verified. Please contact an administrator before submitting again.",
+                "Unable to verify deletion request"
+            );
             return;
         }
         document.getElementById("accountDeletionRequestStatus").textContent =
@@ -2406,7 +2423,7 @@ async function initDashboard() {
                 post_name_snapshot: post.name,
                 reported_user_id: post.owner_id,
                 reason: reason.trim()
-            });
+            }).select("id").single();
             if (error) {
                 showMessage(error.message, "Unable to report post");
                 return;
@@ -2432,7 +2449,7 @@ async function initDashboard() {
                 reported_content_snapshot: comment.text,
                 reported_user_id: comment.author_id,
                 reason: reason.trim()
-            });
+            }).select("id").single();
             if (error) {
                 showMessage(error.message, "Unable to report comment");
                 return;
@@ -3254,16 +3271,29 @@ async function initAdmin() {
         reportSortButton.setAttribute("aria-expanded", "false");
         loadReports();
     }));
-    let reportRefreshTimer;
-    const refreshReportsWhenVisible = () => {
+    let adminRefreshTimer;
+    let adminDataRefreshInProgress = false;
+    const refreshAdminData = async () => {
+        if (document.visibilityState !== "visible" || adminDataRefreshInProgress) return;
+        adminDataRefreshInProgress = true;
+        try {
+            await Promise.all([reloadAccountManagement(), loadReports()]);
+        } finally {
+            adminDataRefreshInProgress = false;
+        }
+    };
+    const refreshAdminDataWhenVisible = () => {
         if (document.visibilityState !== "visible") return;
-        clearTimeout(reportRefreshTimer);
-        reportRefreshTimer = setTimeout(() => {
-            void loadReports();
+        clearTimeout(adminRefreshTimer);
+        adminRefreshTimer = setTimeout(() => {
+            void refreshAdminData();
         }, 100);
     };
-    window.addEventListener("focus", refreshReportsWhenVisible);
-    document.addEventListener("visibilitychange", refreshReportsWhenVisible);
+    window.addEventListener("focus", refreshAdminDataWhenVisible);
+    document.addEventListener("visibilitychange", refreshAdminDataWhenVisible);
+    window.setInterval(() => {
+        void refreshAdminData();
+    }, 15000);
     document.getElementById("closeReportedPostPreview")?.addEventListener("click", () => {
         document.getElementById("reportedPostPreviewModal").style.display = "none";
     });
