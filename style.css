@@ -888,7 +888,7 @@ body {
     backdrop-filter: blur(3px);
 }
 
-.success-toast {
+.feedback-toast {
     position: fixed;
     left: 50%;
     right: auto;
@@ -912,9 +912,16 @@ body {
     transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-.success-toast.is-visible {
+.feedback-toast.is-visible {
     opacity: 1;
     transform: translate(-50%, 0);
+}
+
+.feedback-toast.is-error {
+    border-color: #e7b5b5;
+    background: #fff5f5;
+    color: #a12626;
+    box-shadow: 0 10px 28px rgba(112, 24, 24, 0.18);
 }
 
 .action-confirmation-dialog {
@@ -2325,10 +2332,6 @@ body {
     color: #145d37;
     font-size: 12px;
     line-height: 1.45;
-}
-
-.report-submit-feedback.is-error {
-    color: #b34f4f;
 }
 
 .report-load-warning {

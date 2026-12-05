@@ -8,7 +8,7 @@ const initialSignupConfirmationDetected =
     initialAuthHashParams.get("type") === "signup" ||
     initialAuthQueryParams.get("type") === "signup";
 let currentFeedSort = "newest";
-let successToastTimer = 0;
+let feedbackToastTimer = 0;
 let postPhotoUrls = new Map();
 const expandedPostComments = new Set();
 const expandedCommentReplies = new Set();
@@ -312,26 +312,35 @@ function showMessage(message, title = "Notice") {
     showActionConfirmationMessage(message, title);
 }
 
-function showSuccessToast(message) {
-    let toast = document.getElementById("successToast");
+function showFeedbackToast(message, isError = false) {
+    let toast = document.getElementById("feedbackToast");
     if (!toast) {
         toast = document.createElement("div");
-        toast.id = "successToast";
-        toast.className = "success-toast";
-        toast.setAttribute("role", "status");
-        toast.setAttribute("aria-live", "polite");
+        toast.id = "feedbackToast";
+        toast.className = "feedback-toast";
         document.body.append(toast);
     }
 
-    window.clearTimeout(successToastTimer);
+    toast.classList.toggle("is-error", isError);
+    toast.setAttribute("role", isError ? "alert" : "status");
+    toast.setAttribute("aria-live", isError ? "assertive" : "polite");
+    window.clearTimeout(feedbackToastTimer);
     toast.textContent = message;
     toast.classList.add("is-visible");
-    successToastTimer = window.setTimeout(() => {
+    feedbackToastTimer = window.setTimeout(() => {
         toast.classList.remove("is-visible");
-    }, 3500);
+    }, isError ? 6000 : 3500);
 }
 
-function setReportFeedback(actionButton, message, isError = false) {
+function showSuccessToast(message) {
+    showFeedbackToast(message);
+}
+
+function showErrorToast(message) {
+    showFeedbackToast(message, true);
+}
+
+function setReportFeedback(actionButton, message) {
     const card = actionButton.closest(".item-card");
     if (!card) return;
     let feedback = card.querySelector(".report-submit-feedback");
@@ -343,7 +352,6 @@ function setReportFeedback(actionButton, message, isError = false) {
         card.append(feedback);
     }
     feedback.textContent = message;
-    feedback.classList.toggle("is-error", isError);
 }
 
 function clearReportFeedback(actionButton) {
@@ -2490,8 +2498,8 @@ async function initDashboard() {
                 const { data: post, error: fetchError } = await supabaseClient.from("lost_found_posts")
                     .select("name,owner_id").eq("id", postId).single();
                 if (fetchError) {
-                    setReportFeedback(actionButton, fetchError.message, true);
-                    showMessage(fetchError.message, "Unable to report post");
+                    clearReportFeedback(actionButton);
+                    showErrorToast(fetchError.message);
                     return;
                 }
                 const { error } = await supabaseClient.from("reports").insert({
@@ -2504,9 +2512,8 @@ async function initDashboard() {
                     status: "PENDING"
                 });
                 if (error) {
-                    const message = error.message;
-                    setReportFeedback(actionButton, message, true);
-                    showMessage(message, "Unable to report post");
+                    clearReportFeedback(actionButton);
+                    showErrorToast(error.message);
                     return;
                 }
                 clearReportFeedback(actionButton);
@@ -2515,11 +2522,8 @@ async function initDashboard() {
                 const message = error instanceof Error
                     ? error.message
                     : "An unexpected error occurred while submitting your report.";
-                setReportFeedback(actionButton, message, true);
-                showMessage(
-                    message,
-                    "Unable to report post"
-                );
+                clearReportFeedback(actionButton);
+                showErrorToast(message);
             }
             return;
         }
@@ -2538,8 +2542,8 @@ async function initDashboard() {
                 const { data: comment, error: fetchError } = await supabaseClient.from("post_comments")
                     .select("text,author_id,parent_comment_id").eq("id", commentId).single();
                 if (fetchError) {
-                    setReportFeedback(actionButton, fetchError.message, true);
-                    showMessage(fetchError.message, "Unable to report comment");
+                    clearReportFeedback(actionButton);
+                    showErrorToast(fetchError.message);
                     return;
                 }
                 const { error } = await supabaseClient.from("reports").insert({
@@ -2553,9 +2557,8 @@ async function initDashboard() {
                     status: "PENDING"
                 });
                 if (error) {
-                    const message = error.message;
-                    setReportFeedback(actionButton, message, true);
-                    showMessage(message, "Unable to report comment");
+                    clearReportFeedback(actionButton);
+                    showErrorToast(error.message);
                     return;
                 }
                 clearReportFeedback(actionButton);
@@ -2564,11 +2567,8 @@ async function initDashboard() {
                 const message = error instanceof Error
                     ? error.message
                     : "An unexpected error occurred while submitting your report.";
-                setReportFeedback(actionButton, message, true);
-                showMessage(
-                    message,
-                    "Unable to report comment"
-                );
+                clearReportFeedback(actionButton);
+                showErrorToast(message);
             }
             return;
         }
