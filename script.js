@@ -1330,7 +1330,6 @@ if (document.body.classList.contains("login-page")) {
             } else {
                 try {
                     await savePendingRegistrationAvatar(data.user.id, profilePicture);
-                    registrationPhotoMessage = "Your picture will be uploaded after you confirm your email and sign in on this browser.";
                 } catch (avatarStorageError) {
                     console.error("Unable to save registration profile picture for later upload:", avatarStorageError);
                     registrationPhotoMessage = "This browser could not save your selected picture. You can upload it from your profile after signing in.";
@@ -1375,7 +1374,13 @@ if (document.body.classList.contains("login-page")) {
                 redirectTo: `${window.location.origin}/index.html`
             });
             if (error) {
-                showMessage(error.message, "Unable to send reset link");
+                const isRateLimited = error.status === 429 || /rate limit/i.test(error.message || "");
+                showMessage(
+                    isRateLimited
+                        ? "The password reset email service has reached its sending limit. Please wait before requesting another link. If this keeps happening, contact the administrator."
+                        : error.message,
+                    "Unable to send reset link"
+                );
                 return;
             }
             modal.style.display = "none";
@@ -2742,6 +2747,10 @@ async function initAdmin() {
     let accountRoleFilter = "ALL";
     let accountStatusFilter = "ALL";
     let accountSort = "newest";
+    let accountManagementTab = "pending-deletions";
+    let pendingDeletionSearch = "";
+    let pendingDeletionRoleFilter = "ALL";
+    let pendingDeletionSort = "newest";
     let usernameRequestSearch = "";
     let usernameRequestRole = "ALL";
     let usernameRequestSort = "oldest";
@@ -2752,6 +2761,76 @@ async function initAdmin() {
     let reportedCommentsById = new Map();
     let deletionRequestsById = new Map();
     let deletionRequestsByUser = new Map();
+
+    function renderAccountFilterToolbar({
+        scope,
+        searchId,
+        searchPlaceholder,
+        buttonId,
+        menuId,
+        filterLabel,
+        roleFilter,
+        sort,
+        statusFilter
+    }) {
+        const roleAttribute = `data-${scope}-role-filter`;
+        const sortAttribute = `data-${scope}-sort`;
+        const statusAttribute = `data-${scope}-status-filter`;
+        const statusFilters = statusFilter === undefined ? "" : `
+            <div class="admin-filter-group" role="group" aria-label="Filter by account status">
+              <span class="admin-filter-heading">Account status</span>
+              <button type="button" role="menuitemradio" aria-checked="${statusFilter === "ALL"}" ${statusAttribute}="ALL">All statuses</button>
+              <button type="button" role="menuitemradio" aria-checked="${statusFilter === "ACTIVE"}" ${statusAttribute}="ACTIVE">Active</button>
+              <button type="button" role="menuitemradio" aria-checked="${statusFilter === "REQUESTED"}" ${statusAttribute}="REQUESTED">Requested Deletion</button>
+            </div>`;
+        return `
+          <div class="reported-search-controls account-search-controls">
+            <div class="search-box reported-search-box">
+              <span class="search-icon" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              </span>
+              <input type="search" id="${searchId}" placeholder="${searchPlaceholder}" aria-label="${searchPlaceholder}">
+            </div>
+            <div class="report-sort-control">
+              <button type="button" id="${buttonId}" class="report-sort-button" aria-label="Filter ${filterLabel}" aria-haspopup="menu" aria-expanded="false" aria-controls="${menuId}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z"></path>
+                </svg>
+              </button>
+              <div id="${menuId}" class="report-sort-menu account-filter-menu" role="menu" hidden>
+                <div class="admin-filter-group" role="group" aria-label="Filter by role">
+                  <span class="admin-filter-heading">Role</span>
+                  <button type="button" role="menuitemradio" aria-checked="${roleFilter === "ALL"}" ${roleAttribute}="ALL">All roles</button>
+                  <button type="button" role="menuitemradio" aria-checked="${roleFilter === "Student"}" ${roleAttribute}="Student">Students</button>
+                  <button type="button" role="menuitemradio" aria-checked="${roleFilter === "Faculty"}" ${roleAttribute}="Faculty">Faculty</button>
+                  <button type="button" role="menuitemradio" aria-checked="${roleFilter === "Staff"}" ${roleAttribute}="Staff">Staff</button>
+                </div>
+                ${statusFilters}
+                <div class="admin-filter-group" role="group" aria-label="Sort ${filterLabel}">
+                  <span class="admin-filter-heading">Sort by</span>
+                  <button type="button" role="menuitemradio" aria-checked="${sort === "newest"}" ${sortAttribute}="newest">Newest</button>
+                  <button type="button" role="menuitemradio" aria-checked="${sort === "oldest"}" ${sortAttribute}="oldest">Oldest</button>
+                </div>
+              </div>
+            </div>
+          </div>`;
+    }
+
+    function selectAccountManagementTab(tab) {
+        accountManagementTab = tab;
+        const tabs = [
+            ["pending-deletions", "pendingDeletionRequestsTab", "pendingDeletionRequestsPanel"],
+            ["registered", "registeredAccountsTab", "registeredAccountsPanel"]
+        ];
+        tabs.forEach(([tabName, buttonId, panelId]) => {
+            const selected = tabName === tab;
+            const button = document.getElementById(buttonId);
+            const panel = document.getElementById(panelId);
+            button?.classList.toggle("active", selected);
+            button?.setAttribute("aria-selected", String(selected));
+            if (panel) panel.hidden = !selected;
+        });
+    }
 
     async function reloadAccountManagement() {
         await loadAccounts();
@@ -2779,10 +2858,19 @@ async function initAdmin() {
         deletionRequestsById = new Map((deletionRequests || []).map(request => [request.id, request]));
         deletionRequestsByUser = new Map((deletionRequests || []).map(request => [request.user_id, request]));
         const profilesById = new Map(profiles.map(profile => [profile.id, profile]));
+        const normalizedDeletionSearch = pendingDeletionSearch.toLowerCase().trim();
+        const filteredDeletionRequests = deletionRequests.filter(request => {
+            const profile = profilesById.get(request.user_id);
+            return (pendingDeletionRoleFilter === "ALL" || profile?.role === pendingDeletionRoleFilter) &&
+                [profile?.full_name, profile?.username, profile?.email, profile?.role, request.reason, request.user_id]
+                    .some(value => String(value || "").toLowerCase().includes(normalizedDeletionSearch));
+        }).sort((a, b) => {
+            const requestedDifference = new Date(a.requested_at).getTime() - new Date(b.requested_at).getTime();
+            return pendingDeletionSort === "oldest" ? requestedDifference : -requestedDifference;
+        });
         const pendingDeletionQueue = `
-          <section class="pending-deletion-queue" aria-labelledby="pendingDeletionQueueTitle">
-            <h3 id="pendingDeletionQueueTitle">Pending Account Deletion Requests (${deletionRequests.length})</h3>
-            ${deletionRequests.length ? deletionRequests.map(request => {
+          <section class="pending-deletion-queue">
+            ${filteredDeletionRequests.length ? filteredDeletionRequests.map(request => {
                 const profile = profilesById.get(request.user_id);
                 const accountName = profile?.full_name || profile?.username || request.user_id;
                 const accountUsername = profile?.username || request.user_id;
@@ -2803,7 +2891,7 @@ async function initAdmin() {
                       <button type="button" class="delete-button" data-admin-action="approve-deletion-request">Approve &amp; Delete</button>
                     </div>
                 </article>`;
-            }).join("") : `<div class="no-items"><p>No pending account deletion requests.</p></div>`}
+            }).join("") : `<div class="no-items"><p>${deletionRequests.length ? "No matching pending account deletion requests." : "No pending account deletion requests."}</p></div>`}
           </section>`;
         const visibleProfiles = profiles.filter(profile =>
             !profile.deleted_at || deletionRequestsByUser.has(profile.id)
@@ -2826,45 +2914,41 @@ async function initAdmin() {
                 .some(value => String(value || "").toLowerCase().includes(normalizedSearch))
             );
         });
-        container.innerHTML = `${pendingDeletionQueue}${profileLoadError
-          ? `<p class="report-load-warning" role="status">Unable to load account profiles: ${escapeHtml(profileLoadError.message)}</p>`
-          : ""}
-          <div class="reported-search-controls" style="margin-bottom:16px">
-            <div class="search-box reported-search-box">
-              <span class="search-icon" aria-hidden="true">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-              </span>
-              <input type="search" id="adminAccountSearch" placeholder="Search accounts..." aria-label="Search accounts">
-            </div>
-            <div class="report-sort-control">
-              <button type="button" id="accountFilterButton" class="report-sort-button" aria-label="Filter user accounts" aria-haspopup="menu" aria-expanded="false" aria-controls="accountFilterMenu">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M4 5h16l-6.5 7.5v5L10.5 20v-7.5L4 5z"></path>
-                </svg>
-              </button>
-              <div id="accountFilterMenu" class="report-sort-menu account-filter-menu" role="menu" hidden>
-                <div class="admin-filter-group" role="group" aria-label="Filter by role">
-                  <span class="admin-filter-heading">Role</span>
-                  <button type="button" role="menuitemradio" aria-checked="${accountRoleFilter === "ALL"}" data-account-role-filter="ALL">All roles</button>
-                  <button type="button" role="menuitemradio" aria-checked="${accountRoleFilter === "Student"}" data-account-role-filter="Student">Students</button>
-                  <button type="button" role="menuitemradio" aria-checked="${accountRoleFilter === "Faculty"}" data-account-role-filter="Faculty">Faculty</button>
-                  <button type="button" role="menuitemradio" aria-checked="${accountRoleFilter === "Staff"}" data-account-role-filter="Staff">Staff</button>
-                </div>
-                <div class="admin-filter-group" role="group" aria-label="Filter by account status">
-                  <span class="admin-filter-heading">Account status</span>
-                  <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "ALL"}" data-account-status-filter="ALL">All statuses</button>
-                  <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "ACTIVE"}" data-account-status-filter="ACTIVE">Active</button>
-                  <button type="button" role="menuitemradio" aria-checked="${accountStatusFilter === "REQUESTED"}" data-account-status-filter="REQUESTED">Requested Deletion</button>
-                </div>
-                <div class="admin-filter-group" role="group" aria-label="Sort accounts">
-                  <span class="admin-filter-heading">Sort by</span>
-                  <button type="button" role="menuitemradio" aria-checked="${accountSort === "newest"}" data-account-sort="newest">Newest</button>
-                  <button type="button" role="menuitemradio" aria-checked="${accountSort === "oldest"}" data-account-sort="oldest">Oldest</button>
-                </div>
-              </div>
-            </div>
+        container.innerHTML = `
+          <div class="report-filter-tabs account-management-tabs" role="tablist" aria-label="User account management sections">
+            <button type="button" id="pendingDeletionRequestsTab" class="report-filter-tab" role="tab" aria-controls="pendingDeletionRequestsPanel" data-account-management-tab="pending-deletions">Pending Account Deletion Requests (${deletionRequests.length})</button>
+            <button type="button" id="registeredAccountsTab" class="report-filter-tab" role="tab" aria-controls="registeredAccountsPanel" data-account-management-tab="registered">Registered Accounts (${visibleProfiles.length})</button>
           </div>
-          ${filteredProfiles.length ? filteredProfiles.map(profile => {
+          <section id="pendingDeletionRequestsPanel" class="account-management-panel" role="tabpanel" aria-labelledby="pendingDeletionRequestsTab">
+            ${renderAccountFilterToolbar({
+                scope: "pending-deletion",
+                searchId: "pendingDeletionSearch",
+                searchPlaceholder: "Search pending requests...",
+                buttonId: "pendingDeletionFilterButton",
+                menuId: "pendingDeletionFilterMenu",
+                filterLabel: "pending deletion requests",
+                roleFilter: pendingDeletionRoleFilter,
+                sort: pendingDeletionSort
+            })}
+            ${pendingDeletionQueue}
+          </section>
+          <section id="registeredAccountsPanel" class="account-management-panel" role="tabpanel" aria-labelledby="registeredAccountsTab">
+            ${renderAccountFilterToolbar({
+                scope: "account",
+                searchId: "adminAccountSearch",
+                searchPlaceholder: "Search accounts...",
+                buttonId: "accountFilterButton",
+                menuId: "accountFilterMenu",
+                filterLabel: "user accounts",
+                roleFilter: accountRoleFilter,
+                sort: accountSort,
+                statusFilter: accountStatusFilter
+            })}
+            ${profileLoadError
+                ? `<p class="report-load-warning" role="status">Unable to load account profiles: ${escapeHtml(profileLoadError.message)}</p>`
+                : ""}
+            <div class="registered-account-list">
+              ${filteredProfiles.length ? filteredProfiles.map(profile => {
             const deletionRequest = deletionRequestsByUser.get(profile.id);
             const hasDeletionRequest = Boolean(deletionRequest);
             const isCurrentAdmin = profile.id === state.session.user.id;
@@ -2878,7 +2962,7 @@ async function initAdmin() {
                 : `<p><strong>Designation:</strong> ${escapeHtml(profile.program || "Not provided")}</p>`;
             const roleBadgeClass = profile.role === "Staff" ? "role-badge-staff" : "";
             return `
-            <article class="item-card" data-user-id="${profile.id}" data-username="${escapeHtml(profile.username)}" data-deletion-request-id="${deletionRequest?.id || ""}">
+            <article class="item-card admin-account-card" data-user-id="${profile.id}" data-username="${escapeHtml(profile.username)}" data-deletion-request-id="${deletionRequest?.id || ""}">
                 <span class="status-badge ${hasDeletionRequest ? "badge-resolved" : "badge-active"} ${roleBadgeClass}">${escapeHtml(profile.role)} · ${hasDeletionRequest ? "Requested Deletion" : "Active"}</span>
                 <h3>${escapeHtml(profile.full_name || profile.username)}</h3>
                 <p><strong>Username / ID:</strong> ${escapeHtml(profile.username)}</p>
@@ -2891,7 +2975,46 @@ async function initAdmin() {
                     : deleteButton}
                 </div>
             </article>`;
-          }).join("") : `<div class="no-items"><p>No matching accounts.</p></div>`}`;
+              }).join("") : `<div class="no-items"><p>No matching accounts.</p></div>`}
+            </div>
+          </section>`;
+
+        selectAccountManagementTab(accountManagementTab);
+        container.querySelectorAll("[data-account-management-tab]").forEach(button => {
+            button.addEventListener("click", () => selectAccountManagementTab(button.dataset.accountManagementTab));
+        });
+
+        const pendingDeletionSearchInput = document.getElementById("pendingDeletionSearch");
+        pendingDeletionSearchInput.value = pendingDeletionSearch;
+        pendingDeletionSearchInput.addEventListener("input", async () => {
+            pendingDeletionSearch = pendingDeletionSearchInput.value;
+            await reloadAccountManagement();
+        });
+        const pendingDeletionFilterButton = document.getElementById("pendingDeletionFilterButton");
+        const pendingDeletionFilterMenu = document.getElementById("pendingDeletionFilterMenu");
+        pendingDeletionFilterButton.addEventListener("click", () => {
+            pendingDeletionFilterMenu.hidden = !pendingDeletionFilterMenu.hidden;
+            pendingDeletionFilterButton.setAttribute("aria-expanded", String(!pendingDeletionFilterMenu.hidden));
+        });
+        pendingDeletionFilterMenu.querySelectorAll("[data-pending-deletion-role-filter]").forEach(option => option.addEventListener("click", async () => {
+            pendingDeletionRoleFilter = option.dataset.pendingDeletionRoleFilter;
+            pendingDeletionFilterMenu.querySelectorAll("[data-pending-deletion-role-filter]").forEach(item =>
+                item.setAttribute("aria-checked", String(item === option))
+            );
+            pendingDeletionFilterMenu.hidden = true;
+            pendingDeletionFilterButton.setAttribute("aria-expanded", "false");
+            await reloadAccountManagement();
+        }));
+        pendingDeletionFilterMenu.querySelectorAll("[data-pending-deletion-sort]").forEach(option => option.addEventListener("click", async () => {
+            pendingDeletionSort = option.dataset.pendingDeletionSort;
+            pendingDeletionFilterMenu.querySelectorAll("[data-pending-deletion-sort]").forEach(item =>
+                item.setAttribute("aria-checked", String(item === option))
+            );
+            pendingDeletionFilterMenu.hidden = true;
+            pendingDeletionFilterButton.setAttribute("aria-expanded", "false");
+            await reloadAccountManagement();
+        }));
+
         const searchInput = document.getElementById("adminAccountSearch");
         searchInput.value = accountSearch;
         searchInput.addEventListener("input", async () => {
@@ -2956,7 +3079,7 @@ async function initAdmin() {
                 data-requester-name="${escapeHtml(request.user?.full_name || request.current_username)}"
                 data-current-username="${escapeHtml(request.current_username)}"
                 data-requested-username="${escapeHtml(request.requested_username)}">
-                <span class="item-type">Username Request</span>
+                ${renderRoleBadge(request.user?.role)}
                 <h3>${escapeHtml(request.user?.full_name || request.current_username)}</h3>
                 <p><strong>Current Username / ID:</strong> ${escapeHtml(request.current_username)}</p>
                 <p><strong>Requested Username / ID:</strong> ${escapeHtml(request.requested_username)}</p>
@@ -2970,7 +3093,7 @@ async function initAdmin() {
     }
 
     async function loadPasswordRequests() {
-        const container = document.getElementById("adminAccountsContainer");
+        const container = document.querySelector("#registeredAccountsPanel .registered-account-list");
         const { data, error } = await supabaseClient
             .from("password_reset_requests")
             .select("*, user:profiles!password_reset_requests_user_id_fkey(id,username,full_name,role,deleted_at)")
@@ -2992,6 +3115,10 @@ async function initAdmin() {
                 .some(value => String(value || "").toLowerCase().includes(accountSearch.toLowerCase().trim()))
         );
         if (filteredRequests.length) {
+            if (!container) {
+                showMessage("Unable to display password reset requests. Please reload the page.", "Unable to load password requests");
+                return;
+            }
             container.insertAdjacentHTML("afterbegin", filteredRequests.map(request => `
               <article class="item-card" data-reset-user-id="${request.user_id}">
                 <h3>Password reset: ${escapeHtml(request.user?.username || "")}</h3>

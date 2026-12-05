@@ -1338,20 +1338,6 @@ body {
     content: "";
 }
 
-.admin-username-request-card .item-type {
-    display: inline-flex;
-    align-items: center;
-    margin-bottom: 8px;
-    padding: 5px 10px;
-    border: 1px solid #bcefd0;
-    border-radius: 999px;
-    background: #e2fbea;
-    color: #218354;
-    font-size: 11px;
-    font-weight: bold;
-    text-transform: uppercase;
-}
-
 .admin-username-request-card h3 {
     margin-top: 4px;
 }
@@ -2357,18 +2343,29 @@ body {
     margin-bottom: 24px;
 }
 
-.pending-deletion-queue h3 {
-    margin: 0 0 12px;
-    color: #173b29;
-    font-size: 15px;
-}
-
 .pending-deletion-request-card {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
     margin-bottom: 12px;
+}
+
+.admin-account-card,
+.pending-deletion-request-card {
+    overflow: hidden;
+    padding-left: 27px;
+    border-color: #e0e8e2;
+    box-shadow: 0 8px 22px rgba(14, 72, 42, 0.07);
+}
+
+.admin-account-card::before,
+.pending-deletion-request-card::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: linear-gradient(180deg, #0a6038 0%, #1bb86b 100%);
+    content: "";
 }
 
 .pending-deletion-request-card p {
@@ -2784,6 +2781,18 @@ button:focus-visible {
     background: linear-gradient(120deg, #0a3b25 0%, #107247 48%, #1fc46e 100%);
     color: #fff;
     box-shadow: 0 5px 13px rgba(18, 133, 74, 0.18);
+}
+
+.account-management-tabs {
+    margin: 0 0 16px;
+}
+
+.account-management-panel[hidden] {
+    display: none;
+}
+
+.account-search-controls {
+    margin: 0 0 16px;
 }
 
 /* =========================================================
