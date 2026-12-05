@@ -968,6 +968,15 @@ body {
     font-size: 13px;
 }
 
+.account-deletion-password-input {
+    position: relative;
+}
+
+.account-deletion-password-input input {
+    padding-right: 48px;
+    -webkit-text-security: disc;
+}
+
 .action-confirmation-input-field input:focus {
     outline: none;
     border-color: #1eae64;

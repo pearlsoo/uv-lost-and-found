@@ -375,12 +375,17 @@ function requestAccountDeletionDetails(email, userId) {
     const modal = document.getElementById("actionConfirmationModal");
     const field = document.getElementById("actionConfirmationInputField");
     const input = document.getElementById("actionConfirmationInput");
+    const passwordField = document.getElementById("accountDeletionPasswordField");
+    const passwordInput = document.getElementById("accountDeletionPassword");
+    const passwordToggle = document.getElementById("accountDeletionPasswordToggle");
     const title = document.getElementById("actionConfirmationTitle");
     const message = document.getElementById("actionConfirmationMessage");
     const errorText = document.getElementById("actionConfirmationInputError");
     const cancel = document.getElementById("actionConfirmationCancel");
     const confirmButton = document.getElementById("actionConfirmationConfirm");
-    if (!modal || !field || !input || !title || !message || !errorText || !cancel || !confirmButton) {
+    const reasonLabel = field?.querySelector("label");
+    if (!modal || !field || !input || !passwordField || !passwordInput || !passwordToggle ||
+        !title || !message || !errorText || !cancel || !confirmButton || !reasonLabel) {
         throw new Error("The account deletion request dialog is unavailable.");
     }
     if (!email) {
@@ -388,11 +393,7 @@ function requestAccountDeletionDetails(email, userId) {
         return Promise.resolve(null);
     }
 
-    let toggle = input.parentElement.querySelector(".password-visibility-toggle");
-    let originalType = toggle ? "password" : input.type;
     const originalMaxLength = input.maxLength;
-    const originalToggleHidden = toggle?.hidden ?? false;
-    const originalToggleDisplay = toggle?.style.display || "";
     let stage = "reason";
     let reason = "";
     let password = "";
@@ -402,16 +403,20 @@ function requestAccountDeletionDetails(email, userId) {
     title.textContent = "Request account deletion";
     message.textContent = "Please tell us why you are requesting account deletion.";
     field.style.display = "block";
-    field.querySelector("label").textContent = "Reason for request";
+    reasonLabel.textContent = "Reason for request";
+    reasonLabel.style.display = "";
+    input.style.display = "";
     errorText.textContent = "";
     input.type = "text";
     input.maxLength = 1000;
     input.autocomplete = "off";
     input.value = "";
-    if (toggle) {
-        toggle.hidden = true;
-        toggle.style.display = "none";
-    }
+    passwordField.hidden = true;
+    passwordInput.value = "";
+    passwordInput.readOnly = true;
+    passwordInput.style.webkitTextSecurity = "disc";
+    passwordToggle.setAttribute("aria-label", "Show password");
+    passwordToggle.setAttribute("aria-pressed", "false");
     confirmButton.textContent = "Next";
     confirmButton.disabled = false;
     cancel.disabled = false;
@@ -426,18 +431,22 @@ function requestAccountDeletionDetails(email, userId) {
             confirmButton.removeEventListener("click", onConfirm);
             modal.removeEventListener("click", onBackdrop);
             document.removeEventListener("keydown", onKeyDown);
+            passwordInput.removeEventListener("pointerdown", onPasswordPointerDown);
+            passwordInput.removeEventListener("keydown", onPasswordKeyDown);
+            passwordToggle.removeEventListener("click", onPasswordToggle);
             modal.style.display = "none";
             field.style.display = "none";
             input.value = "";
-            input.type = originalType;
+            input.style.display = "";
             input.maxLength = originalMaxLength;
-            if (toggle) {
-                toggle.hidden = originalToggleHidden;
-                toggle.style.display = originalToggleDisplay;
-                toggle.setAttribute("aria-label", "Show password");
-                toggle.setAttribute("aria-pressed", "false");
-                toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
-            }
+            reasonLabel.style.display = "";
+            passwordField.hidden = true;
+            passwordInput.value = "";
+            passwordInput.readOnly = true;
+            passwordInput.style.webkitTextSecurity = "disc";
+            passwordToggle.setAttribute("aria-label", "Show password");
+            passwordToggle.setAttribute("aria-pressed", "false");
+            passwordToggle.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
             confirmButton.textContent = "Delete";
             confirmButton.disabled = false;
             cancel.disabled = false;
@@ -465,33 +474,26 @@ function requestAccountDeletionDetails(email, userId) {
                 stage = "password";
                 title.textContent = "Verify your password";
                 message.textContent = "Enter your current password to continue.";
-                field.style.display = "block";
-                field.querySelector("label").textContent = "Current password";
-                input.autocomplete = "new-password";
-                input.name = "accountDeletionVerification";
-                input.type = "password";
-                input.maxLength = originalMaxLength;
-                input.value = "";
-                if (!toggle) {
-                    addPasswordVisibilityToggle(input);
-                    toggle = input.parentElement.querySelector(".password-visibility-toggle");
-                    originalType = "password";
-                }
-                if (toggle) {
-                    toggle.hidden = false;
-                    toggle.style.display = originalToggleDisplay;
-                }
+                reasonLabel.style.display = "none";
+                input.style.display = "none";
+                passwordField.hidden = false;
+                passwordInput.value = "";
+                passwordInput.readOnly = true;
+                passwordInput.style.webkitTextSecurity = "disc";
+                passwordToggle.setAttribute("aria-label", "Show password");
+                passwordToggle.setAttribute("aria-pressed", "false");
+                passwordToggle.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
                 confirmButton.textContent = "Verify";
                 errorText.textContent = "";
-                input.focus();
+                passwordInput.focus();
                 return;
             }
 
             if (stage === "password") {
-                password = input.value;
+                password = passwordInput.value;
                 if (!password) {
                     errorText.textContent = "Current password cannot be empty.";
-                    input.focus();
+                    passwordInput.focus();
                     return;
                 }
 
@@ -505,12 +507,12 @@ function requestAccountDeletionDetails(email, userId) {
                             /invalid login credentials/i.test(error.message)
                             ? "The password you entered is incorrect."
                             : error.message || "Unable to verify your password. Please try again.";
-                        input.focus();
+                        passwordInput.focus();
                         return;
                     }
                     if (data?.user?.id !== userId) {
                         errorText.textContent = "Password verification did not match the signed-in account.";
-                        input.focus();
+                        passwordInput.focus();
                         return;
                     }
                     stage = "final-confirmation";
@@ -523,7 +525,7 @@ function requestAccountDeletionDetails(email, userId) {
                     errorText.textContent = error instanceof Error
                         ? `Unable to verify your password: ${error.message}`
                         : "Unable to verify your password. Please try again.";
-                    input.focus();
+                    passwordInput.focus();
                 } finally {
                     verifyingPassword = false;
                     if (!finished) {
@@ -541,6 +543,23 @@ function requestAccountDeletionDetails(email, userId) {
         const onBackdrop = event => {
             if (!verifyingPassword && event.target === modal) finish(null);
         };
+        const onPasswordPointerDown = () => {
+            passwordInput.readOnly = false;
+        };
+        const onPasswordKeyDown = event => {
+            if (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete") {
+                passwordInput.readOnly = false;
+            }
+        };
+        const onPasswordToggle = () => {
+            const isVisible = passwordInput.style.webkitTextSecurity === "none";
+            passwordInput.style.webkitTextSecurity = isVisible ? "disc" : "none";
+            passwordToggle.setAttribute("aria-label", isVisible ? "Show password" : "Hide password");
+            passwordToggle.setAttribute("aria-pressed", String(!isVisible));
+            passwordToggle.innerHTML = isVisible
+                ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`
+                : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"></path><path d="M10.6 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a14.8 14.8 0 0 1-3.1 3.8M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 3.1-.5"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>`;
+        };
         const onKeyDown = event => {
             if (!verifyingPassword && event.key === "Escape") finish(null);
         };
@@ -548,6 +567,9 @@ function requestAccountDeletionDetails(email, userId) {
         confirmButton.addEventListener("click", onConfirm);
         modal.addEventListener("click", onBackdrop);
         document.addEventListener("keydown", onKeyDown);
+        passwordInput.addEventListener("pointerdown", onPasswordPointerDown);
+        passwordInput.addEventListener("keydown", onPasswordKeyDown);
+        passwordToggle.addEventListener("click", onPasswordToggle);
     });
 }
 
