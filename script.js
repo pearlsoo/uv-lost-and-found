@@ -229,6 +229,28 @@ function hideResetEmailField() {
     }
 }
 
+function hideAccountDeletionPasswordField() {
+    const field = document.getElementById("accountDeletionPasswordField");
+    const input = document.getElementById("accountDeletionPassword");
+    const toggle = document.getElementById("accountDeletionPasswordToggle");
+    if (field) {
+        field.hidden = true;
+        field.style.display = "none";
+    }
+    if (input) {
+        input.value = "";
+        input.readOnly = true;
+        input.style.webkitTextSecurity = "disc";
+        input.autocomplete = "new-password";
+    }
+    if (toggle) {
+        toggle.hidden = true;
+        toggle.style.display = "none";
+        toggle.setAttribute("aria-label", "Show password");
+        toggle.setAttribute("aria-pressed", "false");
+    }
+}
+
 function showActionConfirmationMessage(messageText, titleText) {
     const modal = document.getElementById("actionConfirmationModal");
     const title = document.getElementById("actionConfirmationTitle");
@@ -241,6 +263,7 @@ function showActionConfirmationMessage(messageText, titleText) {
         return;
     }
 
+    hideAccountDeletionPasswordField();
     title.textContent = titleText;
     message.textContent = messageText;
     if (inputField) inputField.style.display = "none";
@@ -339,6 +362,7 @@ function requestActionConfirmation(titleText, messageText, actionLabel = "Confir
     const inputField = document.getElementById("actionConfirmationInputField");
     const cancel = document.getElementById("actionConfirmationCancel");
     const confirmButton = document.getElementById("actionConfirmationConfirm");
+    hideAccountDeletionPasswordField();
     title.textContent = titleText;
     message.textContent = messageText;
     if (inputField) inputField.style.display = "none";
@@ -411,12 +435,7 @@ function requestAccountDeletionDetails(email, userId) {
     input.maxLength = 1000;
     input.autocomplete = "off";
     input.value = "";
-    passwordField.hidden = true;
-    passwordInput.value = "";
-    passwordInput.readOnly = true;
-    passwordInput.style.webkitTextSecurity = "disc";
-    passwordToggle.setAttribute("aria-label", "Show password");
-    passwordToggle.setAttribute("aria-pressed", "false");
+    hideAccountDeletionPasswordField();
     confirmButton.textContent = "Next";
     confirmButton.disabled = false;
     cancel.disabled = false;
@@ -440,10 +459,7 @@ function requestAccountDeletionDetails(email, userId) {
             input.style.display = "";
             input.maxLength = originalMaxLength;
             reasonLabel.style.display = "";
-            passwordField.hidden = true;
-            passwordInput.value = "";
-            passwordInput.readOnly = true;
-            passwordInput.style.webkitTextSecurity = "disc";
+            hideAccountDeletionPasswordField();
             passwordToggle.setAttribute("aria-label", "Show password");
             passwordToggle.setAttribute("aria-pressed", "false");
             passwordToggle.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
@@ -478,6 +494,9 @@ function requestAccountDeletionDetails(email, userId) {
                 reasonLabel.style.display = "none";
                 input.style.display = "none";
                 passwordField.hidden = false;
+                passwordField.style.display = "";
+                passwordToggle.hidden = false;
+                passwordToggle.style.display = "";
                 passwordInput.value = "";
                 passwordInput.readOnly = true;
                 passwordInput.style.webkitTextSecurity = "disc";
@@ -516,6 +535,7 @@ function requestAccountDeletionDetails(email, userId) {
                         passwordInput.focus();
                         return;
                     }
+                    hideAccountDeletionPasswordField();
                     stage = "final-confirmation";
                     title.textContent = "Submit deletion request";
                     message.textContent = "This sends your reason to the admin for review. Your account will not be deleted unless the request is approved.";
@@ -584,9 +604,12 @@ function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Sub
     const errorText = document.getElementById("actionConfirmationInputError");
     const cancel = document.getElementById("actionConfirmationCancel");
     const confirmButton = document.getElementById("actionConfirmationConfirm");
-    const toggle = input.parentElement.querySelector(".password-visibility-toggle");
-    const originalType = toggle ? "password" : input.type;
+    const toggle = input.nextElementSibling?.classList.contains("password-visibility-toggle")
+        ? input.nextElementSibling
+        : null;
+    const originalType = input.type;
     const originalMaxLength = input.maxLength;
+    hideAccountDeletionPasswordField();
     const originalToggleHidden = toggle?.hidden ?? false;
     const originalToggleDisplay = toggle?.style.display || "";
     title.textContent = titleText;
@@ -613,6 +636,7 @@ function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Sub
             modal.removeEventListener("click", onBackdrop);
             document.removeEventListener("keydown", onKeyDown);
             modal.style.display = "none";
+            hideAccountDeletionPasswordField();
             field.style.display = "none";
             input.value = "";
             input.type = originalType;
@@ -1874,6 +1898,12 @@ async function initDashboard() {
         deleteButton.disabled = true;
         const requestStatus = document.getElementById("accountDeletionRequestStatus");
         requestStatus.textContent = "Submitting your deletion request...";
+        const markRequestPending = () => {
+            requestStatus.textContent =
+                "Your request is pending admin approval. Your account remains active until it is approved.";
+            deleteButton.textContent = "Request Pending";
+            deleteButton.disabled = true;
+        };
         try {
             const { data, error } = await supabaseClient.functions.invoke("admin-users", {
                 body: {
@@ -1883,6 +1913,17 @@ async function initDashboard() {
                 }
             });
             if (error || data?.ok !== true) {
+                const { data: existingRequest, error: existingRequestError } = await supabaseClient
+                    .from("account_deletion_requests")
+                    .select("id")
+                    .eq("user_id", state.profile.id)
+                    .eq("status", "PENDING")
+                    .maybeSingle();
+                if (!existingRequestError && existingRequest) {
+                    markRequestPending();
+                    showSuccessToast("A pending account deletion request is already on file.");
+                    return;
+                }
                 deleteButton.disabled = false;
                 requestStatus.textContent = error?.message || data?.error ||
                     "The server did not confirm that your request was saved.";
@@ -1892,26 +1933,7 @@ async function initDashboard() {
                 );
                 return;
             }
-            const { data: pendingRequest, error: pendingRequestError } = await supabaseClient
-                .from("account_deletion_requests")
-                .select("id")
-                .eq("user_id", state.profile.id)
-                .eq("status", "PENDING")
-                .maybeSingle();
-            if (pendingRequestError || !pendingRequest) {
-                deleteButton.disabled = false;
-                requestStatus.textContent = pendingRequestError?.message ||
-                    "The request was accepted, but its pending status could not be verified. Please contact an administrator before submitting again.";
-                showMessage(
-                    requestStatus.textContent,
-                    "Unable to verify deletion request"
-                );
-                return;
-            }
-            requestStatus.textContent =
-                "Your request is pending admin approval. Your account remains active until it is approved.";
-            deleteButton.textContent = "Request Pending";
-            deleteButton.disabled = true;
+            markRequestPending();
             showSuccessToast(data.message || "Your account deletion request was submitted for admin review.");
         } catch (error) {
             deleteButton.disabled = false;
