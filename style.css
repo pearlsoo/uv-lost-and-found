@@ -2098,6 +2098,18 @@ body {
     border: 1px solid #cfe0d6;
 }
 
+.status-badge.role-badge-student {
+    border-color: #bcefd0;
+    background: #e2fbea;
+    color: #218354;
+}
+
+.status-badge.role-badge-faculty {
+    border-color: #b7c9ec;
+    background: #eef3fc;
+    color: #365d9e;
+}
+
 .status-badge.role-badge-staff {
     border-color: #ddc997;
     background: #faf4df;

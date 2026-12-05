@@ -2960,7 +2960,11 @@ async function initAdmin() {
             const profileDetails = profile.role === "Student"
                 ? `<p><strong>Program:</strong> ${escapeHtml(profile.program || "Not provided")} <span aria-hidden="true">·</span> <strong>Year Level:</strong> ${escapeHtml(profile.year_level || "N/A")}</p>`
                 : `<p><strong>Designation:</strong> ${escapeHtml(profile.program || "Not provided")}</p>`;
-            const roleBadgeClass = profile.role === "Staff" ? "role-badge-staff" : "";
+            const roleBadgeClass = ({
+                Student: "role-badge-student",
+                Faculty: "role-badge-faculty",
+                Staff: "role-badge-staff"
+            })[profile.role] || "";
             return `
             <article class="item-card admin-account-card" data-user-id="${profile.id}" data-username="${escapeHtml(profile.username)}" data-deletion-request-id="${deletionRequest?.id || ""}">
                 <span class="status-badge ${hasDeletionRequest ? "badge-resolved" : "badge-active"} ${roleBadgeClass}">${escapeHtml(profile.role)} · ${hasDeletionRequest ? "Requested Deletion" : "Active"}</span>
