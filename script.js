@@ -2880,7 +2880,7 @@ async function initAdmin() {
                     data-deletion-request-id="${escapeHtml(request.id)}">
                     <div>
                       <strong>${escapeHtml(accountName)}</strong>
-                      <span> · ${escapeHtml(accountUsername)}</span>
+                      <p><strong>Username:</strong> ${escapeHtml(accountUsername)}</p>
                       <p><strong>Reason:</strong> ${escapeHtml(request.reason)}</p>
                       <p><strong>Requested:</strong> ${escapeHtml(new Date(request.requested_at).toLocaleString())}</p>
                       ${profileLoadError ? `<p class="report-load-warning">${escapeHtml(profileLoadError.message)}</p>` : ""}
@@ -2916,7 +2916,7 @@ async function initAdmin() {
         });
         container.innerHTML = `
           <div class="report-filter-tabs account-management-tabs" role="tablist" aria-label="User account management sections">
-            <button type="button" id="pendingDeletionRequestsTab" class="report-filter-tab" role="tab" aria-controls="pendingDeletionRequestsPanel" data-account-management-tab="pending-deletions">Pending Account Deletion Requests (${deletionRequests.length})</button>
+            <button type="button" id="pendingDeletionRequestsTab" class="report-filter-tab" role="tab" aria-controls="pendingDeletionRequestsPanel" data-account-management-tab="pending-deletions">Account Deletion Requests (${deletionRequests.length})</button>
             <button type="button" id="registeredAccountsTab" class="report-filter-tab" role="tab" aria-controls="registeredAccountsPanel" data-account-management-tab="registered">Registered Accounts (${visibleProfiles.length})</button>
           </div>
           <section id="pendingDeletionRequestsPanel" class="account-management-panel" role="tabpanel" aria-labelledby="pendingDeletionRequestsTab">
