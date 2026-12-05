@@ -1872,6 +1872,8 @@ async function initDashboard() {
         if (!requestDetails) return;
 
         deleteButton.disabled = true;
+        const requestStatus = document.getElementById("accountDeletionRequestStatus");
+        requestStatus.textContent = "Submitting your deletion request...";
         try {
             const { data, error } = await supabaseClient.functions.invoke("admin-users", {
                 body: {
@@ -1882,8 +1884,10 @@ async function initDashboard() {
             });
             if (error || data?.ok !== true) {
                 deleteButton.disabled = false;
+                requestStatus.textContent = error?.message || data?.error ||
+                    "The server did not confirm that your request was saved.";
                 showMessage(
-                    error?.message || data?.error || "The server did not confirm that your request was saved.",
+                    requestStatus.textContent,
                     "Deletion request failed"
                 );
                 return;
@@ -1896,21 +1900,26 @@ async function initDashboard() {
                 .maybeSingle();
             if (pendingRequestError || !pendingRequest) {
                 deleteButton.disabled = false;
+                requestStatus.textContent = pendingRequestError?.message ||
+                    "The request was accepted, but its pending status could not be verified. Please contact an administrator before submitting again.";
                 showMessage(
-                    pendingRequestError?.message || "The request was accepted, but its pending status could not be verified. Please contact an administrator before submitting again.",
+                    requestStatus.textContent,
                     "Unable to verify deletion request"
                 );
                 return;
             }
-            document.getElementById("accountDeletionRequestStatus").textContent =
+            requestStatus.textContent =
                 "Your request is pending admin approval. Your account remains active until it is approved.";
             deleteButton.textContent = "Request Pending";
             deleteButton.disabled = true;
-            showMessage(data.message || "Your account deletion request was submitted for admin review.", "Request submitted");
+            showSuccessToast(data.message || "Your account deletion request was submitted for admin review.");
         } catch (error) {
             deleteButton.disabled = false;
+            requestStatus.textContent = error instanceof Error
+                ? error.message
+                : "An unexpected error occurred while submitting your request.";
             showMessage(
-                error instanceof Error ? error.message : "An unexpected error occurred while submitting your request.",
+                requestStatus.textContent,
                 "Deletion request failed"
             );
         }
