@@ -371,7 +371,7 @@ function requestActionConfirmation(titleText, messageText, actionLabel = "Confir
     });
 }
 
-function requestAccountDeletionReasonAndConsequences() {
+function requestAccountDeletionDetails(email, userId) {
     const modal = document.getElementById("actionConfirmationModal");
     const field = document.getElementById("actionConfirmationInputField");
     const input = document.getElementById("actionConfirmationInput");
@@ -383,6 +383,10 @@ function requestAccountDeletionReasonAndConsequences() {
     if (!modal || !field || !input || !title || !message || !errorText || !cancel || !confirmButton) {
         throw new Error("The account deletion request dialog is unavailable.");
     }
+    if (!email) {
+        showMessage("This account has no email address to verify.", "Unable to verify password");
+        return Promise.resolve(null);
+    }
 
     const toggle = input.parentElement.querySelector(".password-visibility-toggle");
     const originalType = toggle ? "password" : input.type;
@@ -391,6 +395,9 @@ function requestAccountDeletionReasonAndConsequences() {
     const originalToggleDisplay = toggle?.style.display || "";
     let stage = "reason";
     let reason = "";
+    let password = "";
+    let verifyingPassword = false;
+    let finished = false;
 
     title.textContent = "Request account deletion";
     message.textContent = "Please tell us why you are requesting account deletion.";
@@ -398,6 +405,7 @@ function requestAccountDeletionReasonAndConsequences() {
     field.querySelector("label").textContent = "Reason for request";
     errorText.textContent = "";
     input.type = "text";
+    input.maxLength = 1000;
     input.autocomplete = "off";
     input.value = "";
     if (toggle) {
@@ -405,11 +413,15 @@ function requestAccountDeletionReasonAndConsequences() {
         toggle.style.display = "none";
     }
     confirmButton.textContent = "Next";
+    confirmButton.disabled = false;
+    cancel.disabled = false;
     modal.style.display = "flex";
     input.focus();
 
     return new Promise(resolve => {
         const finish = value => {
+            if (finished) return;
+            finished = true;
             cancel.removeEventListener("click", onCancel);
             confirmButton.removeEventListener("click", onConfirm);
             modal.removeEventListener("click", onBackdrop);
@@ -427,10 +439,12 @@ function requestAccountDeletionReasonAndConsequences() {
                 toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
             }
             confirmButton.textContent = "Delete";
+            confirmButton.disabled = false;
+            cancel.disabled = false;
             resolve(value);
         };
         const onCancel = () => finish(null);
-        const onConfirm = () => {
+        const onConfirm = async () => {
             if (stage === "reason") {
                 reason = input.value.trim();
                 if (!reason) {
@@ -447,13 +461,82 @@ function requestAccountDeletionReasonAndConsequences() {
                 confirmButton.focus();
                 return;
             }
-            finish(reason);
+            if (stage === "consequences") {
+                stage = "password";
+                title.textContent = "Verify your password";
+                message.textContent = "Enter your current password to continue.";
+                field.style.display = "block";
+                field.querySelector("label").textContent = "Current password";
+                input.type = "password";
+                input.maxLength = originalMaxLength;
+                input.autocomplete = "current-password";
+                input.value = "";
+                if (toggle) {
+                    toggle.hidden = false;
+                    toggle.style.display = originalToggleDisplay;
+                }
+                confirmButton.textContent = "Verify";
+                errorText.textContent = "";
+                input.focus();
+                return;
+            }
+
+            if (stage === "password") {
+                password = input.value;
+                if (!password) {
+                    errorText.textContent = "Current password cannot be empty.";
+                    input.focus();
+                    return;
+                }
+
+                verifyingPassword = true;
+                cancel.disabled = true;
+                confirmButton.disabled = true;
+                try {
+                    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                    if (error) {
+                        errorText.textContent = error.code === "invalid_credentials" ||
+                            /invalid login credentials/i.test(error.message)
+                            ? "The password you entered is incorrect."
+                            : error.message || "Unable to verify your password. Please try again.";
+                        input.focus();
+                        return;
+                    }
+                    if (data?.user?.id !== userId) {
+                        errorText.textContent = "Password verification did not match the signed-in account.";
+                        input.focus();
+                        return;
+                    }
+                    stage = "final-confirmation";
+                    title.textContent = "Submit deletion request";
+                    message.textContent = "This sends your reason to the admin for review. Your account will not be deleted unless the request is approved.";
+                    field.style.display = "none";
+                    confirmButton.textContent = "Request account deletion";
+                    confirmButton.focus();
+                } catch (error) {
+                    errorText.textContent = error instanceof Error
+                        ? `Unable to verify your password: ${error.message}`
+                        : "Unable to verify your password. Please try again.";
+                    input.focus();
+                } finally {
+                    verifyingPassword = false;
+                    if (!finished) {
+                        cancel.disabled = false;
+                        confirmButton.disabled = false;
+                    }
+                }
+                return;
+            }
+
+            if (stage === "final-confirmation") {
+                finish({ reason, password });
+            }
         };
         const onBackdrop = event => {
-            if (event.target === modal) finish(null);
+            if (!verifyingPassword && event.target === modal) finish(null);
         };
         const onKeyDown = event => {
-            if (event.key === "Escape") finish(null);
+            if (!verifyingPassword && event.key === "Escape") finish(null);
         };
         cancel.addEventListener("click", onCancel);
         confirmButton.addEventListener("click", onConfirm);
@@ -1753,29 +1836,19 @@ async function initDashboard() {
 
     document.getElementById("deleteAccountBtn")?.addEventListener("click", async event => {
         const deleteButton = event.currentTarget;
-        const reason = await requestAccountDeletionReasonAndConsequences();
-        if (reason === null) return;
-
-        const password = await requestTextInput(
-            "Verify your password",
-            "Enter your current password to continue.",
-            "Current password",
-            "Verify",
-            "",
-            "password"
+        const requestDetails = await requestAccountDeletionDetails(
+            state.session.user.email,
+            state.session.user.id
         );
-        if (password === null) return;
-
-        const finalConfirmation = await requestActionConfirmation(
-            "Submit deletion request",
-            "This sends your reason to the admin for review. Your account will not be deleted unless the request is approved.",
-            "Submit Request"
-        );
-        if (!finalConfirmation) return;
+        if (!requestDetails) return;
 
         deleteButton.disabled = true;
         const { data, error } = await supabaseClient.functions.invoke("admin-users", {
-            body: { action: "request_account_deletion", reason, password }
+            body: {
+                action: "request_account_deletion",
+                reason: requestDetails.reason,
+                password: requestDetails.password
+            }
         });
         if (error) {
             deleteButton.disabled = false;
