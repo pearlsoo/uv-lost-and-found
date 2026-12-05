@@ -2097,6 +2097,12 @@ body {
     border: 1px solid #cfe0d6;
 }
 
+.status-badge.role-badge-staff {
+    border-color: #ddc997;
+    background: #faf4df;
+    color: #846522;
+}
+
 .deleted-content-placeholder {
     color: #7d8580 !important;
     font-style: italic;

@@ -620,9 +620,7 @@ function requestTextInput(titleText, messageText, fieldLabel, actionLabel = "Sub
     const errorText = document.getElementById("actionConfirmationInputError");
     const cancel = document.getElementById("actionConfirmationCancel");
     const confirmButton = document.getElementById("actionConfirmationConfirm");
-    const toggle = input.nextElementSibling?.classList.contains("password-visibility-toggle")
-        ? input.nextElementSibling
-        : null;
+    const toggle = field.querySelector(".password-visibility-toggle");
     const originalType = input.type;
     const originalMaxLength = input.getAttribute("maxlength");
     hideAccountDeletionPasswordField();
@@ -2871,9 +2869,10 @@ async function initAdmin() {
             const profileDetails = profile.role === "Student"
                 ? `<p><strong>Program:</strong> ${escapeHtml(profile.program || "Not provided")} <span aria-hidden="true">·</span> <strong>Year Level:</strong> ${escapeHtml(profile.year_level || "N/A")}</p>`
                 : `<p><strong>Designation:</strong> ${escapeHtml(profile.program || "Not provided")}</p>`;
+            const roleBadgeClass = profile.role === "Staff" ? "role-badge-staff" : "";
             return `
             <article class="item-card" data-user-id="${profile.id}" data-username="${escapeHtml(profile.username)}" data-deletion-request-id="${deletionRequest?.id || ""}">
-                <span class="status-badge ${hasDeletionRequest ? "badge-resolved" : "badge-active"}">${escapeHtml(profile.role)} · ${hasDeletionRequest ? "Requested Deletion" : "Active"}</span>
+                <span class="status-badge ${hasDeletionRequest ? "badge-resolved" : "badge-active"} ${roleBadgeClass}">${escapeHtml(profile.role)} · ${hasDeletionRequest ? "Requested Deletion" : "Active"}</span>
                 <h3>${escapeHtml(profile.full_name || profile.username)}</h3>
                 <p><strong>Username / ID:</strong> ${escapeHtml(profile.username)}</p>
                 ${profileDetails}
