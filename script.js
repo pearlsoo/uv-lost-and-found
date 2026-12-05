@@ -3022,20 +3022,17 @@ async function initAdmin() {
             showMessage("Temporary password assigned.", "Password reset");
         }
         if (action === "soft-delete-user") {
-            const reason = await requestTextInput(
-                "Delete account",
-                "Enter the reason for deleting this account. The reason is visible only to the admin.",
-                "Reason for deletion",
-                "Next"
-            );
-            if (!reason) return;
             if (!await requestActionConfirmation(
                 "Confirm account deletion",
                 "Deleting this account permanently disables the account. The user will no longer be able to sign in or restore it. Their posts, comments, and replies will remain with gray account-deleted notices; uploaded files will be removed and pending requests and claims will be canceled.",
                 "Permanently Delete Account"
             )) return;
             const { data, error } = await supabaseClient.functions.invoke("admin-users", {
-                body: { action: "soft_delete_user", userId, reason }
+                body: {
+                    action: "soft_delete_user",
+                    userId,
+                    reason: "Admin-initiated deletion without a user request"
+                }
             });
             if (error) {
                 showMessage(error.message, "Account update failed");
