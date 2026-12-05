@@ -388,8 +388,8 @@ function requestAccountDeletionDetails(email, userId) {
         return Promise.resolve(null);
     }
 
-    const toggle = input.parentElement.querySelector(".password-visibility-toggle");
-    const originalType = toggle ? "password" : input.type;
+    let toggle = input.parentElement.querySelector(".password-visibility-toggle");
+    let originalType = toggle ? "password" : input.type;
     const originalMaxLength = input.maxLength;
     const originalToggleHidden = toggle?.hidden ?? false;
     const originalToggleDisplay = toggle?.style.display || "";
@@ -467,10 +467,16 @@ function requestAccountDeletionDetails(email, userId) {
                 message.textContent = "Enter your current password to continue.";
                 field.style.display = "block";
                 field.querySelector("label").textContent = "Current password";
+                input.autocomplete = "new-password";
+                input.name = "accountDeletionVerification";
                 input.type = "password";
                 input.maxLength = originalMaxLength;
-                input.autocomplete = "current-password";
                 input.value = "";
+                if (!toggle) {
+                    addPasswordVisibilityToggle(input);
+                    toggle = input.parentElement.querySelector(".password-visibility-toggle");
+                    originalType = "password";
+                }
                 if (toggle) {
                     toggle.hidden = false;
                     toggle.style.display = originalToggleDisplay;
