@@ -3073,7 +3073,7 @@ async function initAdmin() {
         const postGroups = allGroups.filter(group => group.targetType === "POST");
         const commentGroups = allGroups.filter(group => group.targetType !== "POST");
         document.getElementById("allPendingReportsTab").textContent = `All Pending (${allGroups.length})`;
-        document.getElementById("reportedPostsTab").textContent = `Reported Posts (${postGroups.length})`;
+        document.getElementById("reportedPostsTab").textContent = `Posts (${postGroups.length})`;
         document.getElementById("reportedCommentsTab").textContent = `Comments & Replies (${commentGroups.length})`;
 
         const search = document.getElementById("adminSearchInput").value.toLowerCase().trim();
