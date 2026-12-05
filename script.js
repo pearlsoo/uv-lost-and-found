@@ -2967,7 +2967,7 @@ async function initAdmin() {
             })[profile.role] || "";
             return `
             <article class="item-card admin-account-card" data-user-id="${profile.id}" data-username="${escapeHtml(profile.username)}" data-deletion-request-id="${deletionRequest?.id || ""}">
-                <span class="status-badge ${hasDeletionRequest ? "badge-resolved" : "badge-active"} ${roleBadgeClass}">${escapeHtml(profile.role)} · ${hasDeletionRequest ? "Requested Deletion" : "Active"}</span>
+                <span class="status-badge ${hasDeletionRequest ? "badge-resolved" : "badge-active"} ${roleBadgeClass}">${escapeHtml(profile.role)}</span>
                 <h3>${escapeHtml(profile.full_name || profile.username)}</h3>
                 <p><strong>Username / ID:</strong> ${escapeHtml(profile.username)}</p>
                 ${profileDetails}
