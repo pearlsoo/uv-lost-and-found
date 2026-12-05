@@ -1342,6 +1342,34 @@ body {
     font-size: 12px;
 }
 
+.reported-comment-author,
+.reported-post-owner {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.reported-owner-avatar {
+    display: inline-flex;
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #e2f1e7;
+    color: #287a50;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.reported-owner-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .reported-comment-quote strong,
 .reported-context-comment strong,
 .reported-context-reply strong {
@@ -1587,6 +1615,10 @@ body {
     width: 100%;
 }
 
+.reported-context-entry .comment-author-avatar img {
+    object-fit: contain;
+}
+
 .reported-context-entry-content {
     min-width: 0;
     flex: 1;
@@ -1609,6 +1641,11 @@ body {
     margin: 0 0 0 20px;
     padding-left: 10px;
     border-left: 2px solid #dbeade;
+}
+
+.reported-context-replies .reported-context-replies {
+    margin-left: 8px;
+    padding-left: 6px;
 }
 
 .reported-context-empty {
@@ -2955,9 +2992,7 @@ footer span {
     outline-offset: 2px;
 }
 
-.dismiss-button:hover {
-    background: #e8f0ec !important;
-}
+
 
 @media (max-width: 768px) {
     .top-header {
