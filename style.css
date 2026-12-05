@@ -2668,6 +2668,10 @@ body {
     font-style: italic;
 }
 
+.deletion-request-disclaimer {
+    font-size: 11.33px;
+}
+
 .profile-inline-btn {
     margin-top: 10px;
     height: 38px;

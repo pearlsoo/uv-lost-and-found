@@ -2971,7 +2971,7 @@ async function initAdmin() {
                 <div class="admin-actions">
                   <button class="primary-button" data-admin-action="reset-password">Reset Password</button>
                   ${isCurrentAdmin ? "" : hasDeletionRequest
-                    ? `<span class="profile-disclaimer">Review this request in the pending deletion requests section above.</span>`
+                    ? `<span class="profile-disclaimer deletion-request-disclaimer">Pending Account Deletion Request.</span>`
                     : deleteButton}
                 </div>
             </article>`;
