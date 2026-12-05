@@ -474,6 +474,7 @@ function requestAccountDeletionDetails(email, userId) {
                 stage = "password";
                 title.textContent = "Verify your password";
                 message.textContent = "Enter your current password to continue.";
+                field.style.display = "block";
                 reasonLabel.style.display = "none";
                 input.style.display = "none";
                 passwordField.hidden = false;
