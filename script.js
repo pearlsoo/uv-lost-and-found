@@ -2686,7 +2686,7 @@ async function initAdmin() {
     let usernameRequestSearch = "";
     let usernameRequestRole = "ALL";
     let usernameRequestSort = "oldest";
-    let reportFilter = "POST";
+    let reportFilter = "ALL";
     let reportSort = "newest";
     let loadedReportGroups = new Map();
     let reportedPostsById = new Map();
@@ -2975,13 +2975,15 @@ async function initAdmin() {
         const allGroups = [...groupedReports.values()];
         const postGroups = allGroups.filter(group => group.targetType === "POST");
         const commentGroups = allGroups.filter(group => group.targetType !== "POST");
+        document.getElementById("allPendingReportsTab").textContent = `All Pending (${allGroups.length})`;
         document.getElementById("reportedPostsTab").textContent = `Reported Posts (${postGroups.length})`;
         document.getElementById("reportedCommentsTab").textContent = `Comments & Replies (${commentGroups.length})`;
 
         const search = document.getElementById("adminSearchInput").value.toLowerCase().trim();
-        const groups = allGroups.filter(group => reportFilter === "POST"
-            ? group.targetType === "POST"
-            : group.targetType === "COMMENT" || group.targetType === "REPLY"
+        const groups = allGroups.filter(group => reportFilter === "ALL" ||
+            (reportFilter === "POST"
+                ? group.targetType === "POST"
+                : group.targetType === "COMMENT" || group.targetType === "REPLY")
         ).filter(group => {
             const post = reportedPostsById.get(group.postId);
             const comment = reportedCommentsById.get(group.targetId);
@@ -3075,8 +3077,8 @@ async function initAdmin() {
                 ${reportActions}
             </article>`;
         }).join("") : `<div class="no-items"><p>${search
-            ? `No reported ${reportFilter === "POST" ? "posts" : "comments"} match your search.`
-            : `No reported ${reportFilter === "POST" ? "posts" : "comments"} at the moment.`}</p></div>`;
+            ? `No ${reportFilter === "ALL" ? "pending reports" : reportFilter === "POST" ? "reported posts" : "reported comments"} match your search.`
+            : `No ${reportFilter === "ALL" ? "pending reports" : reportFilter === "POST" ? "reported posts" : "reported comments"} at the moment.`}</p></div>`;
     }
 
     async function showReportPreview(group) {
@@ -3300,6 +3302,7 @@ async function initAdmin() {
     const reportSearchInput = document.getElementById("adminSearchInput");
     reportSearchInput?.addEventListener("input", loadReports);
     const reportTabs = [
+        [document.getElementById("allPendingReportsTab"), "ALL"],
         [document.getElementById("reportedPostsTab"), "POST"],
         [document.getElementById("reportedCommentsTab"), "COMMENT"]
     ];
@@ -3309,7 +3312,9 @@ async function initAdmin() {
             tab.classList.toggle("active", tab === button);
             tab.setAttribute("aria-selected", String(tab === button));
         });
-        reportSearchInput.placeholder = filter === "POST" ? "Search reported posts..." : "Search reported comments...";
+        reportSearchInput.placeholder = filter === "ALL"
+            ? "Search all pending reports..."
+            : filter === "POST" ? "Search reported posts..." : "Search reported comments...";
         loadReports();
     }));
     const reportSortButton = document.getElementById("reportSortButton");
