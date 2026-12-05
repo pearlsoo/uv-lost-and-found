@@ -371,35 +371,94 @@ function requestActionConfirmation(titleText, messageText, actionLabel = "Confir
     });
 }
 
-function requestAccountDeletionConsequences() {
-    const modal = document.getElementById("accountDeletionConsequencesModal");
-    const cancel = document.getElementById("accountDeletionConsequencesCancel");
-    const proceed = document.getElementById("accountDeletionConsequencesProceed");
-    if (!modal || !cancel || !proceed) throw new Error("The account deletion consequences dialog is unavailable.");
+function requestAccountDeletionReasonAndConsequences() {
+    const modal = document.getElementById("actionConfirmationModal");
+    const field = document.getElementById("actionConfirmationInputField");
+    const input = document.getElementById("actionConfirmationInput");
+    const title = document.getElementById("actionConfirmationTitle");
+    const message = document.getElementById("actionConfirmationMessage");
+    const errorText = document.getElementById("actionConfirmationInputError");
+    const cancel = document.getElementById("actionConfirmationCancel");
+    const confirmButton = document.getElementById("actionConfirmationConfirm");
+    if (!modal || !field || !input || !title || !message || !errorText || !cancel || !confirmButton) {
+        throw new Error("The account deletion request dialog is unavailable.");
+    }
 
+    const toggle = input.parentElement.querySelector(".password-visibility-toggle");
+    const originalType = toggle ? "password" : input.type;
+    const originalMaxLength = input.maxLength;
+    const originalToggleHidden = toggle?.hidden ?? false;
+    const originalToggleDisplay = toggle?.style.display || "";
+    let stage = "reason";
+    let reason = "";
+
+    title.textContent = "Request account deletion";
+    message.textContent = "Please tell us why you are requesting account deletion.";
+    field.style.display = "block";
+    field.querySelector("label").textContent = "Reason for request";
+    errorText.textContent = "";
+    input.type = "text";
+    input.autocomplete = "off";
+    input.value = "";
+    if (toggle) {
+        toggle.hidden = true;
+        toggle.style.display = "none";
+    }
+    confirmButton.textContent = "Next";
     modal.style.display = "flex";
+    input.focus();
+
     return new Promise(resolve => {
-        const finish = confirmed => {
+        const finish = value => {
             cancel.removeEventListener("click", onCancel);
-            proceed.removeEventListener("click", onProceed);
+            confirmButton.removeEventListener("click", onConfirm);
             modal.removeEventListener("click", onBackdrop);
             document.removeEventListener("keydown", onKeyDown);
             modal.style.display = "none";
-            resolve(confirmed);
+            field.style.display = "none";
+            input.value = "";
+            input.type = originalType;
+            input.maxLength = originalMaxLength;
+            if (toggle) {
+                toggle.hidden = originalToggleHidden;
+                toggle.style.display = originalToggleDisplay;
+                toggle.setAttribute("aria-label", "Show password");
+                toggle.setAttribute("aria-pressed", "false");
+                toggle.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+            }
+            confirmButton.textContent = "Delete";
+            resolve(value);
         };
-        const onCancel = () => finish(false);
-        const onProceed = () => finish(true);
+        const onCancel = () => finish(null);
+        const onConfirm = () => {
+            if (stage === "reason") {
+                reason = input.value.trim();
+                if (!reason) {
+                    errorText.textContent = "Reason for request cannot be empty.";
+                    input.focus();
+                    return;
+                }
+                stage = "consequences";
+                title.textContent = "Before you submit";
+                message.textContent = "If an admin approves your request:\n1. You will no longer be able to sign in or restore this account.\n2. Your posts, comments, and replies will remain in their original places, but their text and photos will be removed and replaced with a gray notice.\n3. Pending requests and claims will be canceled, and uploaded files will be removed.\n4. Only the admin can review your reason.\n\nYour account remains active while the request is pending.";
+                field.style.display = "none";
+                errorText.textContent = "";
+                confirmButton.textContent = "Proceed";
+                confirmButton.focus();
+                return;
+            }
+            finish(reason);
+        };
         const onBackdrop = event => {
-            if (event.target === modal) finish(false);
+            if (event.target === modal) finish(null);
         };
         const onKeyDown = event => {
-            if (event.key === "Escape") finish(false);
+            if (event.key === "Escape") finish(null);
         };
         cancel.addEventListener("click", onCancel);
-        proceed.addEventListener("click", onProceed);
+        confirmButton.addEventListener("click", onConfirm);
         modal.addEventListener("click", onBackdrop);
         document.addEventListener("keydown", onKeyDown);
-        proceed.focus();
     });
 }
 
@@ -1694,16 +1753,8 @@ async function initDashboard() {
 
     document.getElementById("deleteAccountBtn")?.addEventListener("click", async event => {
         const deleteButton = event.currentTarget;
-        const reason = await requestTextInput(
-            "Request account deletion",
-            "Please tell us why you are requesting account deletion.",
-            "Reason for request",
-            "Next"
-        );
-        if (!reason) return;
-
-        const consequencesConfirmed = await requestAccountDeletionConsequences();
-        if (!consequencesConfirmed) return;
+        const reason = await requestAccountDeletionReasonAndConsequences();
+        if (reason === null) return;
 
         const password = await requestTextInput(
             "Verify your password",
