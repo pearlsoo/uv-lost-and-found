@@ -334,7 +334,7 @@ function showSuccessToast(message) {
 function setReportFeedback(actionButton, message, isError = false) {
     const card = actionButton.closest(".item-card");
     if (!card) return;
-    let feedback = card.querySelector("[data-report-feedback]");
+    let feedback = card.querySelector(".report-submit-feedback");
     if (!feedback) {
         feedback = document.createElement("p");
         feedback.className = "report-submit-feedback";
@@ -344,6 +344,11 @@ function setReportFeedback(actionButton, message, isError = false) {
     }
     feedback.textContent = message;
     feedback.classList.toggle("is-error", isError);
+}
+
+function clearReportFeedback(actionButton) {
+    const card = actionButton.closest(".item-card");
+    card?.querySelectorAll(".report-submit-feedback").forEach(feedback => feedback.remove());
 }
 
 function showMessageWithActionLink(message, title, linkLabel, action) {
@@ -2480,6 +2485,7 @@ async function initDashboard() {
                     "Submit report"
                 );
                 if (!reason) return;
+                clearReportFeedback(actionButton);
                 setReportFeedback(actionButton, "Submitting report...");
                 const { data: post, error: fetchError } = await supabaseClient.from("lost_found_posts")
                     .select("name,owner_id").eq("id", postId).single();
@@ -2503,7 +2509,7 @@ async function initDashboard() {
                     showMessage(message, "Unable to report post");
                     return;
                 }
-                setReportFeedback(actionButton, "Report submitted. An administrator will review it.");
+                clearReportFeedback(actionButton);
                 showSuccessToast("Report submitted. An administrator will review it.");
             } catch (error) {
                 const message = error instanceof Error
@@ -2527,6 +2533,7 @@ async function initDashboard() {
                     "Submit report"
                 );
                 if (!reason) return;
+                clearReportFeedback(actionButton);
                 setReportFeedback(actionButton, "Submitting report...");
                 const { data: comment, error: fetchError } = await supabaseClient.from("post_comments")
                     .select("text,author_id,parent_comment_id").eq("id", commentId).single();
@@ -2551,7 +2558,7 @@ async function initDashboard() {
                     showMessage(message, "Unable to report comment");
                     return;
                 }
-                setReportFeedback(actionButton, "Report submitted. An administrator will review it.");
+                clearReportFeedback(actionButton);
                 showSuccessToast("Report submitted. An administrator will review it.");
             } catch (error) {
                 const message = error instanceof Error
