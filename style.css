@@ -4270,3 +4270,83 @@ footer span {
         font-size: 32px;
     }
 }
+
+@media (max-width: 640px) {
+    .comment-content {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        column-gap: 4px;
+    }
+
+    .comment-heading {
+        display: contents;
+    }
+
+    .comment-author-meta {
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+
+    .comment-text {
+        grid-column: 1;
+        grid-row: 2;
+        margin-top: 4px;
+    }
+
+    .comment-actions {
+        grid-column: 2;
+        grid-row: 2;
+        justify-content: flex-end;
+        gap: 0;
+        margin-top: 2px;
+    }
+
+    .comment-content:has(> .comment-reply-context) .comment-reply-context {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        margin-top: 4px;
+    }
+
+    .comment-content:has(> .comment-reply-context) .comment-text,
+    .comment-content:has(> .comment-reply-context) .comment-actions {
+        grid-row: 3;
+    }
+
+    .comment-replies,
+    .comment-reply-form {
+        grid-column: 1 / -1;
+    }
+
+    .item-card-actions {
+        justify-content: flex-end;
+    }
+
+    .comment-actions .comment-action-btn,
+    .item-card-actions .icon-action-btn {
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        min-height: 32px;
+        flex: 0 0 32px;
+        padding: 6px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .comment-actions .comment-action-btn svg,
+    .item-card-actions .icon-action-btn svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    .item-card-actions .comment-toggle-btn {
+        width: auto;
+        min-width: 32px;
+        flex: 0 0 auto;
+        gap: 4px;
+        padding: 0 6px;
+    }
+}
